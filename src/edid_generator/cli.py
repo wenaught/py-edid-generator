@@ -1,7 +1,5 @@
-def main() -> int:
-    print("edid-generator: not yet implemented")
-    return 1
+"""Thin CLI entry — delegates to the TUI wizard."""
 
+from edid_generator.tui import main
 
-if __name__ == "__main__":
-    raise SystemExit(main())
+__all__ = ["main"]
