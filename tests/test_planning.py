@@ -5,9 +5,9 @@ compute_max_tmds_mhz, compute_first_block_dtd_capacity, allocate_dtd_timings,
 reorder_all_vics_for_dtd, plan_extensions.
 
 T10 dependency: compute_data_block_size lives in
-edid_generator.encoding.cea_extension which doesn't exist until Task 10.
-HDMI-dependent plan_extensions tests and any test that triggers
-needs_cea_extension=True use ``pytest.importorskip`` to skip until T10.
+edid_generator.encoding.cea_extension (landed in Task 10).
+HDMI-dependent plan_extensions tests use ``pytest.importorskip`` to stay
+collection-safe if the module is absent.
 """
 
 from dataclasses import FrozenInstanceError
@@ -115,12 +115,18 @@ def test_first_block_dtd_capacity_from_data_block_size_105():
     assert _first_block_dtd_capacity_from_data_block_size(105) == 1
 
 
-def test_first_block_dtd_capacity_import_error():
-    """compute_first_block_dtd_capacity raises ImportError until Task 10."""
-    timings = _dp_timings((3440, 1440, 60))
+def test_first_block_dtd_capacity_from_data_block_size_real():
+    """compute_first_block_dtd_capacity now works (T10 landed compute_data_block_size).
+
+    HDMI 1080p60 single VIC: all_vics=(1,) → SVD=2, VSDB=8, HF-VSDB=8,
+    VCDB=3, Colorimetry=4 → data_block_size=25 → floor((127-(4+25))/18)=5.
+    """
+    timings = _dp_timings((1920, 1080, 60))
     c = _classification(timings)
-    with pytest.raises(ImportError, match="Task 10"):
-        compute_first_block_dtd_capacity({"iface": "DisplayPort"}, None, c)
+    hdmi_params = {"maxTmdsMhz": 160.0, "audioConfig": None}
+    assert compute_first_block_dtd_capacity(
+        {"iface": "HDMI"}, hdmi_params, c
+    ) == 5
 
 
 # ---------------------------------------------------------------------------
@@ -388,17 +394,8 @@ def test_plan_extensions_dp_two_dtds():
     assert plan.needs_cea_extension is False
 
 
-@pytest.mark.skipif(
-    True,
-    reason="HDMI 1080p60 has multiple VICs → needs_cea_extension=True → "
-    "requires compute_data_block_size (Task 10). Skipping until T10.",
-)
 def test_plan_extensions_hdmi_1080p60():
-    """HDMI 1080p60: 1 CEA extension (VSDB), 0 DisplayID, no block map.
-
-    Skipped until Task 10 because HDMI always needs_cea_extension=True,
-    which triggers compute_first_block_dtd_capacity.
-    """
+    """HDMI 1080p60: 1 CEA extension (VSDB), 0 DisplayID, no block map."""
     pytest.importorskip("edid_generator.encoding.cea_extension")
     timings = _dp_timings((1920, 1080, 60))
     state = _make_state(iface="HDMI")
@@ -412,16 +409,8 @@ def test_plan_extensions_hdmi_1080p60():
     assert plan.total_extensions == 1
 
 
-@pytest.mark.skipif(
-    True,
-    reason="HDMI with DisplayID needs_cea_extension=True + data_extensions >= 2 "
-    "→ requires compute_data_block_size (Task 10). Skipping until T10.",
-)
 def test_plan_extensions_hdmi_block_map():
-    """HDMI with DisplayID → block map needed when data_extensions >= 2.
-
-    Skipped until Task 10 because it requires compute_data_block_size.
-    """
+    """HDMI with DisplayID → block map needed when data_extensions >= 2."""
     pytest.importorskip("edid_generator.encoding.cea_extension")
     # 3440x1440@60 (DTD) + a DisplayID-level resolution
     # A resolution > 655350 kHz goes to display_id_modes

@@ -9,6 +9,8 @@ from __future__ import annotations
 
 import math
 
+from dataclasses import replace
+
 from ..classification import Classification, classify_modes
 from ..constants import MAX_DTD_CLOCK_KHZ, VIC_STANDARD_TIMINGS, find_matching_vics
 from ..planning import (
@@ -70,6 +72,12 @@ def build_edid_binary(state: dict, all_timings: list[dict]) -> bytes:
     reordered_vics = reorder_all_vics_for_dtd(
         list(classification.all_vics), dtd_matching_vic
     )
+
+    # Apply reordered all_vics to the classification (mirrors JS L306–311:
+    # "classification.allVics = [dtdMatchingVic, ...allVics.filter(v => v !== dtdMatchingVic)]").
+    # The JS mutates classification.allVics in-place; Python uses replace().
+    if dtd_matching_vic:
+        classification = replace(classification, all_vics=tuple(reordered_vics))
 
     # 5. No-DTD error
     if not base_block_dtd:
