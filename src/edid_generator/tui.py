@@ -26,7 +26,6 @@ import questionary
 from questionary import Choice
 from rich.console import Console
 from rich.panel import Panel
-from rich.text import Text
 
 # ---------------------------------------------------------------------------
 # Exit codes
@@ -370,7 +369,7 @@ def run_wizard() -> int:
         res_options = session.resolution_options()
 
         choices_for_res = [
-            Choice(opt["value"], Text(f"{opt['label']}  {opt['hint']}".rstrip()))
+            Choice(opt["value"], f"{opt['label']}  {opt['hint']}".rstrip())
             for opt in res_options
         ]
 
@@ -417,7 +416,7 @@ def run_wizard() -> int:
         rate_options, default_rates = session.rate_options(width, height)
 
         rate_choices = [
-            Choice(opt["value"], Text(f"{opt['label']}  {opt.get('hint', '')}".rstrip()))
+            Choice(opt["value"], f"{opt['label']}  {opt.get('hint', '')}".rstrip())
             for opt in rate_options
         ]
 
@@ -538,7 +537,7 @@ def run_wizard() -> int:
             default_preferred = valid_options[0]["value"] if valid_options else 0
 
             timing_choices = [
-                Choice(o["value"], Text(f"{o['label']}  {o['hint']}".rstrip()))
+                Choice(o["value"], f"{o['label']}  {o['hint']}".rstrip())
                 for o in timing_options
             ]
 
