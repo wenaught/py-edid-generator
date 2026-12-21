@@ -29,26 +29,28 @@ In certain scenarios (custom monitors, KVM emulators, headless setups, virtual d
 
 ## Installation
 
+Install as a `uv tool` (provides the `generate-edid` command):
+
 ```bash
-uv pip install .
+uv tool install .
 ```
 
 For the interactive TUI wizard:
 
 ```bash
-uv pip install .[tui]
+uv tool install '.[tui]'
 ```
 
 For testing:
 
 ```bash
-uv pip install .[test]
+uv tool install '.[test]'
 ```
 
 For E2E testing (requires the `edid-decode` system binary, see below):
 
 ```bash
-uv pip install .[e2e]
+uv tool install '.[e2e]'
 ```
 
 ### E2E testing note
