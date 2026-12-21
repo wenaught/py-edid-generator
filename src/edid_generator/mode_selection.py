@@ -78,14 +78,15 @@ class ModeSelectionSession:
     # resolution_options
     # ------------------------------------------------------------------
 
-    def resolution_options(self) -> list[dict[str, str]]:
+    def resolution_options(self) -> list[dict[str, Any]]:
         """Build resolution picker options (mirrors JS L192–210).
 
         Returns a list of dicts with keys ``"value"``, ``"label"``, and
         ``"hint"``.  Appends a ``"custom"`` entry and, when
-        ``selected_modes`` is non-empty, a ``"done"`` entry.
+        ``selected_modes`` is non-empty, a ``"done"`` entry (with empty
+        ``"hint"`` to keep the shape uniform).
         """
-        res_options: list[dict[str, str]] = []
+        res_options: list[dict[str, Any]] = []
         vic_resolutions = get_vic_resolutions()
 
         for preset in vic_resolutions:
@@ -110,7 +111,9 @@ class ModeSelectionSession:
         )
 
         if self.selected_modes:
-            res_options.append({"value": "done", "label": "Done - generate EDID"})
+            res_options.append(
+                {"value": "done", "label": "Done - generate EDID", "hint": ""}
+            )
 
         return res_options
 
@@ -203,7 +206,7 @@ class ModeSelectionSession:
             # Rollback VICs
             for v in new_vics:
                 self.added_vic_set.discard(v)
-            current_vic_count = len(self.added_vic_set)
+            self.current_vic_count = len(self.added_vic_set)
             # Remove timings (JS indexOf+splice → remove FIRST occurrence)
             for mt in mode_timings:
                 t = mt["timing"]
@@ -216,7 +219,8 @@ class ModeSelectionSession:
                     self.all_timings.pop(idx)
             return AddModeResult(ok=False, reason=reason, timings=mode_timings, new_vics=new_vics)
 
-        # Success
+        # Success — sync session state (JS L336: currentVicCount = addedVicSet.size)
+        self.current_vic_count = current_vic_count
         self.selected_modes.append(
             {"width": width, "height": height, "rates": mode_timings}
         )
@@ -265,7 +269,9 @@ class ModeSelectionSession:
                         ),
                         preferred_timing=chosen_timing,
                     )
-                # With fallback, validation passes
+                # With fallback, validation passes — cache and return (JS calls once)
+                self._preferred_idx = preferred_idx
+                return PrefResult(ok=True, fallback=fallback, preferred_timing=chosen_timing)
         else:
             # Single-timing case (JS L435–443)
             chosen_timing = self.all_timings[0]
@@ -298,7 +304,7 @@ class ModeSelectionSession:
         # Validation passed — store the index
         self._preferred_idx = preferred_idx
 
-        # For multi-timing with high clock: report the fallback
+        # High-clock multi-timing: cache fallback result (JS calls it once)
         fallback: dict | None = None
         if chosen_timing["pixelClockKhz"] > MAX_DTD_CLOCK_KHZ:
             fallback = find_preferred_fallback(

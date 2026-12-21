@@ -200,13 +200,14 @@ class TestSVDOFlowRollback:
         """Normal add_mode when under the VIC limit."""
         s = ModeSelectionSession()
         # 30 VICs (under limit), ensure VIC 16 is available
-        s.added_vic_set = set(range(2, 16)) | set(range(17, 32))  # 30 VICs
+        s.added_vic_set = set(range(2, 16)) | set(range(17, 33))  # 30 VICs
         s.current_vic_count = 30
 
         r = s.add_mode(1920, 1080, [60])
         assert r.ok
         assert len(s.selected_modes) == 1
         assert 16 in s.added_vic_set  # Now 31
+        assert s.current_vic_count == 31  # Session count synced after success
 
 
 # ---------------------------------------------------------------------------
