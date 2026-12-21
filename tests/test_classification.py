@@ -4,6 +4,8 @@ Port of JS `classifyModes` (lib/edid-builder.mjs L33–136) and
 `findPreferredFallback` (generate-edid.mjs L19–25).
 """
 
+from dataclasses import FrozenInstanceError
+
 import pytest
 
 from edid_generator.timing import compute_timing
@@ -42,6 +44,21 @@ def test_vic1_auto_add():
 
 
 # ---------------------------------------------------------------------------
+# test_vic_modes_vics_are_tuples  — deep-freeze: vic_modes.vics is tuple
+# ---------------------------------------------------------------------------
+
+def test_vic_modes_vics_are_tuples():
+    """vic_modes entries store 'vics' as tuple, not list — immune to .append()."""
+    timings = [compute_timing(1920, 1080, 60)]
+    c = classify_modes(timings, 8)
+    vic_mode = c.vic_modes[0]
+    assert isinstance(vic_mode["vics"], tuple)
+    # Trying to call .append() on a tuple raises AttributeError, not FrozenInstanceError
+    # but the point is the list cannot be mutated in place (no .append/.remove/.extend)
+    assert not hasattr(vic_mode["vics"], "append")
+
+
+# ---------------------------------------------------------------------------
 # test_lead_vic_ordering  — first non-1 VIC leads when preferred is not VIC-matched
 # ---------------------------------------------------------------------------
 
@@ -76,18 +93,17 @@ def test_preferred_vic_none_when_first_timing_is_dtd():
 
 
 # ---------------------------------------------------------------------------
-# test_classify_dtd_vs_displayid_split  — DTD modes classified correctly
+# test_classify_dtd_vs_displayid_split  — DTD and DisplayID branches
 # ---------------------------------------------------------------------------
 
 def test_classify_dtd_vs_displayid_split():
-    """3440x1440@60 is DTD-mode. Test that DTD and DisplayID split works
-    by using a timing that would exceed DTD limit if it had no VIC.
+    """3440x1440@60 is DTD-mode (no VIC match, pixelClockKhz=319750 <= 655350).
+    A non-VIC timing above the DTD ceiling lands in display_id_modes.
 
-    7680x4320@120 has VIC 201 so it's a VIC-mode. But we verify the DTD
-    side: 3440x1440@60 has pixelClockKhz well under 655350 → DTD mode.
+    We need a resolution that has no VIC match AND produces pixelClockKhz > 655350.
+    Use 6400x4800@60: no VIC in table, CVT-RB clock exceeds DTD limit.
     """
     timing_3440 = compute_timing(3440, 1440, 60)
-    timing_8k = compute_timing(7680, 4320, 120)
 
     # Verify 3440x1440 fits in DTD range
     assert timing_3440["pixelClockKhz"] <= 655350, "3440x1440 should be DTD-range"
@@ -98,6 +114,48 @@ def test_classify_dtd_vs_displayid_split():
     assert len(c.dtd_modes) == 1
     assert len(c.vic_modes) == 0
     assert len(c.display_id_modes) == 0
+
+
+# ---------------------------------------------------------------------------
+# test_displayid_modes_populated  — non-VIC timing above DTD limit → display_id
+# ---------------------------------------------------------------------------
+
+def test_displayid_modes_populated():
+    """A non-VIC timing above 655350 kHz must land in display_id_modes."""
+    # 6400x4800@60: no VIC in table, verify clock > 655350
+    timing_large = compute_timing(6400, 4800, 60)
+    assert timing_large["pixelClockKhz"] > 655350, (
+        f"Expected pixelClockKhz > 655350, got {timing_large['pixelClockKhz']}"
+    )
+
+    timings = [timing_large]
+    c = classify_modes(timings, 8)
+    assert len(c.display_id_modes) == 1
+    assert c.needs_display_id is True
+
+
+# ---------------------------------------------------------------------------
+# test_empty_input  — empty all_timings handled gracefully
+# ---------------------------------------------------------------------------
+
+def test_empty_input():
+    """classify_modes([], 8) must not raise; all_vics == (1,), needs_frl False, etc.
+
+    Note: max_vic_clock_khz == 25175 because VIC 1 is always in all_vics,
+    and VIC_TABLE[1].clockKhz is 25175.
+    """
+    c = classify_modes([], 8)
+    assert c.all_vics == (1,)
+    assert c.vic_modes == []
+    assert c.dtd_modes == []
+    assert c.display_id_modes == []
+    assert c.preferred_vic is None
+    # VIC 1 is always present; its clockKhz is 25175
+    assert c.max_vic_clock_khz == 25175
+    assert c.needs_frl is False
+    assert c.frl_level == 0
+    assert c.needs_display_id is False
+    assert c.fallback_dtd is None
 
 
 # ---------------------------------------------------------------------------
@@ -193,8 +251,22 @@ def test_all_vics_immutable():
     """Classification is frozen; mutating all_vics raises."""
     timings = [compute_timing(1920, 1080, 60)]
     c = classify_modes(timings, 8)
-    with pytest.raises(Exception):
-        c.all_vics.clear()
+    # all_vics is a tuple (no .clear()), but the frozen dataclass also
+    # prevents reassignment of the attribute itself
+    with pytest.raises(FrozenInstanceError):
+        c.all_vics = (1,)  # type: ignore[assignment]
+
+
+# ---------------------------------------------------------------------------
+# test_frozen_instance_error_not_generic_exception
+# ---------------------------------------------------------------------------
+
+def test_frozen_instance_error_not_generic_exception():
+    """Mutation on Classification raises FrozenInstanceError, not arbitrary Exception."""
+    timings = [compute_timing(1920, 1080, 60)]
+    c = classify_modes(timings, 8)
+    with pytest.raises(FrozenInstanceError):
+        c.needs_frl = True  # type: ignore[assignment]
 
 
 # ---------------------------------------------------------------------------
@@ -244,7 +316,7 @@ def test_classification_is_frozen_dataclass():
     timings = [compute_timing(1920, 1080, 60)]
     c = classify_modes(timings, 8)
     assert isinstance(c, Classification)
-    with pytest.raises(Exception):
+    with pytest.raises(FrozenInstanceError):
         c.preferred_vic = 99  # type: ignore[assignment]
 
 

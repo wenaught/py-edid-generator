@@ -22,10 +22,11 @@ class Classification:
     """Immutable classification of timing modes.
 
     All fields are immutable after construction — the frozen dataclass
-    guarantees this.  Nested structures (vic_modes list of dicts,
-    fallback_dtd dict) are kept as plain dicts/lists inside the frozen
-    dataclass because the frozen dataclass only prevents reassignment of
-    top-level attributes; this is acceptable per the brief.
+    guarantees top-level immutability.  Nested structures: ``all_vics`` is
+    a ``tuple`` (fully immutable).  ``vic_modes`` entries store ``"vics"``
+    as ``tuple`` (not ``list``) so the VIC list cannot be mutated in place.
+    The timing dict references are left as-is to preserve ``is``-identity
+    semantics that the planner relies on.
     """
 
     vic_modes: list
@@ -68,7 +69,7 @@ def classify_modes(all_timings: list, color_depth: int) -> Classification:
     for timing in all_timings:
         vics = find_matching_vics(timing["hActive"], timing["vActive"], timing["refreshRate"])
         if vics:
-            vic_modes.append({"timing": timing, "vics": vics})
+            vic_modes.append({"timing": timing, "vics": tuple(vics)})
             for v in vics:
                 all_vics_set.add(v)
         elif timing["pixelClockKhz"] <= MAX_DTD_CLOCK_KHZ:
