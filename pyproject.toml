@@ -1,0 +1,21 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "edid-generator"
+version = "1.0.0"
+requires-python = ">=3.11"
+dependencies = [
+    "questionary",
+    "rich",
+]
+
+[project.optional-dependencies]
+test = ["pytest"]
+
+[project.scripts]
+generate-edid = "edid_generator.cli:main"
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/edid_generator"]
