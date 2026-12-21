@@ -119,7 +119,7 @@ def encode_detailed_timing(timing, display_size_mm):
     t = timing
     d = display_size_mm
 
-    clock_val = round(t["pixelClockKhz"] / 10)
+    clock_val = math.floor(t["pixelClockKhz"] / 10 + 0.5)
     if clock_val > 65535:
         clock_mhz = t["pixelClockKhz"] / 1000
         raise Exception(
@@ -360,8 +360,8 @@ def encode_serial_descriptor(serial):
 def compute_display_size_mm(preferred_timing, dpi):
     """Compute display physical size in mm from preferred resolution and DPI."""
     return {
-        "hMm": round((preferred_timing["hActive"] * 25.4) / dpi),
-        "vMm": round((preferred_timing["vActive"] * 25.4) / dpi),
+        "hMm": math.floor((preferred_timing["hActive"] * 25.4) / dpi + 0.5),
+        "vMm": math.floor((preferred_timing["vActive"] * 25.4) / dpi + 0.5),
     }
 
 

@@ -149,6 +149,30 @@ class TestEncodeDetailedTiming:
         buf = encode_detailed_timing(timing, {"hMm": 508, "vMm": 286})
         assert len(buf) == 18
 
+    def test_clock_half_up_rounding(self):
+        """25145 kHz → 2514.5 → must round UP to 2515 (JS Math.round).
+        Python round() is banker's rounding (2514), so math.floor(x+0.5) is used.
+        Expected bytes: 0xd3 0x09 (2515 little-endian)."""
+        timing = {
+            "pixelClockKhz": 25145,
+            "hActive": 640,
+            "hBlanking": 160,
+            "hSyncOffset": 16,
+            "hSyncPulse": 96,
+            "vActive": 480,
+            "vBlanking": 45,
+            "vSyncOffset": 10,
+            "vSyncPulse": 2,
+            "hsyncPol": 0,
+            "vsyncPol": 0,
+            "refreshRate": 60,
+            "reducedBlanking": True,
+        }
+        buf = encode_detailed_timing(timing, {"hMm": 508, "vMm": 286})
+        # 2515 = 0x09D3 → little-endian bytes: 0xD3 0x09
+        assert buf[0] == 0xD3
+        assert buf[1] == 0x09
+
 
 # ---------------------------------------------------------------------------
 # encode_standard_timing  (port of timing.mjs encodeStandardTiming)
