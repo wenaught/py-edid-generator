@@ -15,7 +15,7 @@ def test_cli_entrypoint():
     "not yet implemented" intent; now the CLI is wired but cannot run
     headless, so we assert it fails cleanly (nonzero exit)."""
     result = subprocess.run(
-        [sys.executable, "-m", "edid_generator"],
+        [sys.executable, "-m", "edid_generator.cli"],
         capture_output=True,
         text=True,
         timeout=10,
