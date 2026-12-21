@@ -1,6 +1,7 @@
 # tests/test_smoke.py
 import edid_generator
-import subprocess, sys
+import subprocess
+import sys
 
 def test_module_version():
     assert isinstance(edid_generator.__version__, str)

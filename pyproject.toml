@@ -6,13 +6,11 @@ build-backend = "hatchling.build"
 name = "edid-generator"
 version = "1.0.0"
 requires-python = ">=3.11"
-dependencies = [
-    "questionary",
-    "rich",
-]
+dependencies = []
 
 [project.optional-dependencies]
 test = ["pytest"]
+tui = ["questionary", "rich"]
 
 [project.scripts]
 generate-edid = "edid_generator.cli:main"
