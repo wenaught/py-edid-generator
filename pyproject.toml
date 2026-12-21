@@ -11,6 +11,7 @@ dependencies = []
 [project.optional-dependencies]
 test = ["pytest"]
 tui = ["questionary", "rich"]
+e2e = ["pytest", "edid-decode"]
 
 [project.scripts]
 generate-edid = "edid_generator.cli:main"
