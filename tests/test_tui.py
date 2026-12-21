@@ -74,9 +74,15 @@ def test_cli_module_exports_main() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_run_wizard_full_path() -> None:
+def test_run_wizard_full_path(monkeypatch, tmp_path) -> None:
     """Script a complete wizard session → build_edid_binary called, file written."""
+    from edid_generator import encoding
+    from edid_generator.timing import compute_timing
     from edid_generator.tui import run_wizard
+
+    # Keep the output file out of the repo tree — the wizard writes relative
+    # filenames to the CWD, so chdir to an isolated temp dir.
+    monkeypatch.chdir(tmp_path)
 
     # Build patches dict in order of wizard questions
     text_calls: list[dict] = [
@@ -108,7 +114,10 @@ def test_run_wizard_full_path() -> None:
             mock.patch("questionary.checkbox") as mock_checkbox, \
             mock.patch("questionary.confirm") as mock_confirm, \
             mock.patch("shutil.which", return_value=None), \
-            mock.patch("edid_generator.tui._console") as mock_console:
+            mock.patch("edid_generator.tui._console") as mock_console, \
+            mock.patch.object(
+                encoding, "build_edid_binary", wraps=encoding.build_edid_binary
+            ) as mock_build:
 
         mock_text.side_effect = text_calls
         mock_select.side_effect = select_calls
@@ -121,6 +130,33 @@ def test_run_wizard_full_path() -> None:
         mock_text.assert_called()
         mock_select.assert_called()
 
+        # Verify the build step actually ran: build_edid_binary must have been
+        # called once with the expected state and timing list (preferred first).
+        assert mock_build.call_count == 1, "build_edid_binary was not called"
+        state, ordered_timings = mock_build.call_args.args
+        assert state == {
+            "displayName": "Custom",
+            "mfgId": "LNX",
+            "iface": "HDMI",
+            "colorDepth": 8,
+            "dpi": 96,
+            "hdr": False,
+            "audio": None,
+        }
+        assert len(ordered_timings) == 1
+        expected_timing = compute_timing(1920, 1080, 60)
+        ordered_timings[0].pop("width", None)
+        ordered_timings[0].pop("height", None)
+        assert ordered_timings[0] == expected_timing
+
+        # Verify the real EDID content (wrapped, not replaced): written bytes
+        # must be a valid EDID — multiple of 128 bytes, EDID header, checksums.
+        written = (tmp_path / "1920x1080.bin").read_bytes()
+        assert written[:8] == b"\x00\xff\xff\xff\xff\xff\xff\x00"
+        assert len(written) % 128 == 0
+        for i in range(0, len(written), 128):
+            assert sum(written[i : i + 128]) % 256 == 0
+
         # Verify build_edid_binary was called — check that _console.print was called
         # with the "Built X-byte EDID" message
         print_calls = [
@@ -128,9 +164,6 @@ def test_run_wizard_full_path() -> None:
             if "Built" in str(c)
         ]
         assert len(print_calls) >= 1, "Expected EDID build message in console output"
-
-        # Verify file was written
-        assert mock_console.print.call_count > 0
 
 
 # ---------------------------------------------------------------------------
@@ -201,9 +234,12 @@ def test_run_wizard_cancel_at_confirm() -> None:
         assert result == 0
 
 
-def test_run_wizard_custom_resolution() -> None:
+def test_run_wizard_custom_resolution(monkeypatch, tmp_path) -> None:
     """Script wizard through custom resolution path."""
     from edid_generator.tui import run_wizard
+
+    # Isolate CWD so the wizard's output file never lands in the repo tree.
+    monkeypatch.chdir(tmp_path)
 
     text_calls = [
         _mock_text("Custom"),           # 0: display name
@@ -246,9 +282,12 @@ def test_run_wizard_custom_resolution() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_run_wizard_no_hdr_prompt() -> None:
+def test_run_wizard_no_hdr_prompt(monkeypatch, tmp_path) -> None:
     """When color depth is 8, no HDR prompt is shown."""
     from edid_generator.tui import run_wizard
+
+    # Isolate CWD so the wizard's output file never lands in the repo tree.
+    monkeypatch.chdir(tmp_path)
 
     with mock.patch("questionary.text") as mock_text, \
             mock.patch("questionary.select") as mock_select, \
@@ -289,9 +328,12 @@ def test_run_wizard_no_hdr_prompt() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_run_wizard_audio_prompt() -> None:
+def test_run_wizard_audio_prompt(monkeypatch, tmp_path) -> None:
     """HDMI interface shows audio support prompt."""
     from edid_generator.tui import run_wizard
+
+    # Isolate CWD so the wizard's output file never lands in the repo tree.
+    monkeypatch.chdir(tmp_path)
 
     with mock.patch("questionary.text") as mock_text, \
             mock.patch("questionary.select") as mock_select, \
@@ -518,9 +560,12 @@ def test_wizard_cancel_exception_message() -> None:
 # ---------------------------------------------------------------------------
 
 
-def test_run_wizard_multi_timing_loop() -> None:
+def test_run_wizard_multi_timing_loop(monkeypatch, tmp_path) -> None:
     """Wizard with multiple timings loops on invalid preferred, then succeeds."""
     from edid_generator.tui import run_wizard
+
+    # Isolate CWD so the wizard's output file never lands in the repo tree.
+    monkeypatch.chdir(tmp_path)
 
     text_calls = [
         _mock_text("Custom"),
