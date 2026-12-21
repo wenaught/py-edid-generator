@@ -295,7 +295,8 @@ def encode_display_name(name):
 
     name_str = name[:13]
     for i, ch in enumerate(name_str):
-        buf[5 + i] = ord(ch)
+        c = ord(ch)
+        buf[5 + i] = c if c <= 0x7F else 0x3F
     end_pos = 5 + min(len(name_str), 13)
     if end_pos < 18:
         buf[end_pos] = 0x0A
@@ -319,7 +320,8 @@ def encode_serial_descriptor(serial):
 
     serial_str = str(serial)[:13]
     for i, ch in enumerate(serial_str):
-        buf[5 + i] = ord(ch)
+        c = ord(ch)
+        buf[5 + i] = c if c <= 0x7F else 0x3F
     end_pos = 5 + min(len(serial_str), 13)
     if end_pos < 18:
         buf[end_pos] = 0x0A
