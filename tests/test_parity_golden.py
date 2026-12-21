@@ -192,6 +192,11 @@ def test_parity_golden(fixture):
     # Compute timings via Python timing module
     timings = _compute_timings(modes)
 
+    # Normalize mfgId the same way helpers.mjs does (mirrors JS toUpperCase)
+    # so lowercasing mfgIds in fixtures never causes divergence.
+    state = dict(state)
+    state["mfgId"] = state["mfgId"].upper()
+
     # Build EDID binary
     built = build_edid_binary(state, timings)
 
