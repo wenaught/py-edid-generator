@@ -95,7 +95,7 @@ def analyze_dp_modes(modes: list[dict], color_depth: int) -> dict[str, Any]:
     Returns
     -------
     dict
-        ``{"results": [...], "worst_case": ... | None}`` where each entry has
+        ``{"results": [...], "worstCase": ... | None}`` where each entry has
         ``width``, ``height``, ``rate``, ``pixelClockMhz``, ``requiredGbps``,
         ``config``.
     """

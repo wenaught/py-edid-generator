@@ -163,7 +163,9 @@ def show_dp_bandwidth_warning(selected_modes: list[dict], color_depth: int) -> N
     try:
         from edid_generator.dp_bandwidth import analyze_dp_modes
 
-        results, worst_case = analyze_dp_modes(flat_modes, color_depth)
+        result = analyze_dp_modes(flat_modes, color_depth)
+        results = result["results"]
+        worst_case = result["worstCase"]
     except ImportError:
         # dp_bandwidth.py does not exist yet (T12); skip warning gracefully
         return
