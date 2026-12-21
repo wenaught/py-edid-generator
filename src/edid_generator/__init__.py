@@ -1,5 +1,3 @@
 __version__ = "1.0.0"
 
-
-def build_edid_binary(state: dict, all_timings: list) -> bytes:
-    raise NotImplementedError
+from edid_generator.encoding import build_edid_binary
