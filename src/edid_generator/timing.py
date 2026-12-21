@@ -244,9 +244,9 @@ def encode_range_limits(all_timings, edid_minor_version, max_vic_clock_khz=0):
     buf[2] = 0
     buf[3] = 0xFD
 
-    min_v = max(1, math.floor(min_vfreq) - 1)
+    min_v = max(1, math.floor(min_vfreq) - 1) & 0xFF
     max_v = min(510, math.ceil(max_vfreq) + 1)
-    min_h = max(1, math.floor(min_hfreq) - 1)
+    min_h = max(1, math.floor(min_hfreq) - 1) & 0xFF
     max_h = min(510, math.ceil(max_hfreq) + 1)
 
     if edid_minor_version >= 4:
