@@ -1,35 +1,10 @@
 """CVT-RB v1 timing calculator and EDID descriptor encoders.
 
 Port of JS lib/cvt.mjs + lib/timing.mjs for byte-for-byte EDID parity.
-Self-contained: ships a private ESTABLISHED_TIMINGS_MAP (Task 4 may reconcile
-this with the project constants module).
 """
 
 import math
-
-# ---------------------------------------------------------------------------
-# Private copy of ESTABLISHED_TIMINGS_MAP from constants.mjs
-# (Task 4 should reconcile this with the project constants module)
-# ---------------------------------------------------------------------------
-_ESTABLISHED_TIMINGS_MAP = [
-    {"width": 720, "height": 400, "rate": 70, "byte": 0, "bit": 7},
-    {"width": 720, "height": 400, "rate": 88, "byte": 0, "bit": 6},
-    {"width": 640, "height": 480, "rate": 60, "byte": 0, "bit": 5},
-    {"width": 640, "height": 480, "rate": 67, "byte": 0, "bit": 4},
-    {"width": 640, "height": 480, "rate": 72, "byte": 0, "bit": 3},
-    {"width": 640, "height": 480, "rate": 75, "byte": 0, "bit": 2},
-    {"width": 800, "height": 600, "rate": 56, "byte": 0, "bit": 1},
-    {"width": 800, "height": 600, "rate": 60, "byte": 0, "bit": 0},
-    {"width": 800, "height": 600, "rate": 72, "byte": 1, "bit": 7},
-    {"width": 800, "height": 600, "rate": 75, "byte": 1, "bit": 6},
-    {"width": 832, "height": 624, "rate": 75, "byte": 1, "bit": 5},
-    {"width": 1024, "height": 768, "rate": 87, "byte": 1, "bit": 4},
-    {"width": 1024, "height": 768, "rate": 60, "byte": 1, "bit": 3},
-    {"width": 1024, "height": 768, "rate": 72, "byte": 1, "bit": 2},
-    {"width": 1024, "height": 768, "rate": 75, "byte": 1, "bit": 1},
-    {"width": 1280, "height": 1024, "rate": 75, "byte": 1, "bit": 0},
-    {"width": 1152, "height": 870, "rate": 75, "byte": 2, "bit": 7},
-]
+from edid_generator.constants import ESTABLISHED_TIMINGS_MAP
 
 # CVT-RB v1 constants
 RB_H_BLANK = 160      # Fixed horizontal blanking (pixels)
@@ -226,7 +201,7 @@ def compute_established_timings(timings):
     bytelist = [0, 0, 0]
 
     for t in timings:
-        for est in _ESTABLISHED_TIMINGS_MAP:
+        for est in ESTABLISHED_TIMINGS_MAP:
             if (t["hActive"] == est["width"]
                     and t["vActive"] == est["height"]
                     and t["refreshRate"] == est["rate"]):
