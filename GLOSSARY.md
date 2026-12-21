@@ -4,7 +4,7 @@ Terms and concepts as used in this codebase.
 
 ## mode-selection
 
-The `ModeSelectionSession` flow in `mode_selection.py`. A stateful session object that guides the user (or a caller) through selecting display modes: adding preferred/native modes, adding supported modes, and committing the result to a `ModeSelectionResult`. Each mode carries resolution, refresh rate, pixel clock (ns or CVT-RB derived), and a "preferred" flag. The session accumulates modes and exposes them as `.preferred` and `.supported` lists.
+The `ModeSelectionSession` flow in `mode_selection.py`. A stateful session object that guides the user (or a caller) through selecting display modes. Each mode is added with `add_mode(width, height, rates)` — it computes a timing per rate (pixel clock in `pixelClockKhz`, kHz), tracks the VIC set (`added_vic_set`) and SVD count (`current_vic_count`, capped at `MAX_SVD_VICS`), and rolls back on SVD overflow, returning an `AddModeResult` (`ok`, `reason`, `timings`, `new_vics`). Session state lives in `selected_modes` (a list of `{"width", "height", "rates": [{"rate", "timing"}]}`) and `all_timings` (a flat list of timing dicts). `choose_preferred(preferred_idx)` validates the preferred mode — rejecting pixel clocks above the 655.35 MHz DTD limit with no fallback — and returns a `PrefResult`; `ordered_timings(preferred_idx)` yields the preferred-first ordering for the encoder, `summary_lines()` renders the selection summary, `encoding_summary(classification, current_vic_count)` renders the encoding strategy, and `default_filename(timing)` suggests the output name. The picker builders `resolution_options()` and `rate_options(width, height)` feed the TUI.
 
 ## EdidVersion
 
@@ -16,7 +16,7 @@ The `plan_extensions` function in `planning.py`. Given a classified EDID configu
 
 ## TUI adapter
 
-The `tui.py` module. It wraps the `ModeSelectionSession` core with a `questionary` + `rich` interactive interface, handling user input, validation, and display formatting. The TUI calls `ModeSelectionSession.add_preferred_mode`, `add_supported_mode`, and `commit()` while presenting menus, validators, and the DP bandwidth warning.
+The `tui.py` module. It wraps the `ModeSelectionSession` core with a `questionary` + `rich` interactive interface, handling user input, validation, and display formatting. The wizard drives the session through `resolution_options()` and `rate_options(width, height)` pickers, `add_mode(width, height, rates)` for each selected mode (reporting the per-rate VIC/DTD/DisplayID encoding), `summary_lines()` for the selection panel, and `choose_preferred(preferred_idx)` in the preferred-mode validation loop — with the default-preferred index and preferred-first reordering computed inline in the TUI. Finally it calls `build_edid_binary(state, ordered_timings)` to assemble the EDID, writes the file, and optionally validates it with `edid-decode`. It also presents the DP bandwidth warning for DisplayPort sessions.
 
 ## VIC
 
