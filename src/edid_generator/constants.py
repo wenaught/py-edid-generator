@@ -9,6 +9,7 @@ established timings map — byte-for-byte parity with the JS generator.
 # ---------------------------------------------------------------------------
 
 MAX_SVD_VICS = 31
+MAX_DTD_CLOCK_KHZ = 655350  # Maximum pixel clock representable by a DTD (uint16 in 10 kHz units)
 
 REFRESH_RATE_PRESETS = [24, 30, 48, 60, 75, 90, 120, 144, 165, 240, 360]
 

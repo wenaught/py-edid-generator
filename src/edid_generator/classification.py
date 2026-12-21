@@ -1,0 +1,176 @@
+"""Mode classification and preferred fallback (the `mode-selection` core).
+
+Port of JS ``classifyModes`` (lib/edid-builder.mjs L33–136) and
+``findPreferredFallback`` (generate-edid.mjs L19–25, also duplicated at
+edid-builder.mjs L108–122).
+"""
+
+from __future__ import annotations
+
+from dataclasses import dataclass
+
+from .constants import FRL_LEVELS, MAX_DTD_CLOCK_KHZ, VIC_TABLE, find_matching_vics
+from .timing import compute_timing
+
+
+# ---------------------------------------------------------------------------
+# Classification — frozen dataclass mirroring the JS return value
+# ---------------------------------------------------------------------------
+
+@dataclass(frozen=True)
+class Classification:
+    """Immutable classification of timing modes.
+
+    All fields are immutable after construction — the frozen dataclass
+    guarantees this.  Nested structures (vic_modes list of dicts,
+    fallback_dtd dict) are kept as plain dicts/lists inside the frozen
+    dataclass because the frozen dataclass only prevents reassignment of
+    top-level attributes; this is acceptable per the brief.
+    """
+
+    vic_modes: list
+    dtd_modes: list
+    display_id_modes: list
+    all_vics: tuple[int, ...]
+    preferred_vic: int | None
+    max_vic_clock_khz: int
+    needs_frl: bool
+    frl_level: int
+    needs_display_id: bool
+    fallback_dtd: dict | None
+
+
+# ---------------------------------------------------------------------------
+# classify_modes  — port of classifyModes (edid-builder.mjs L33–136)
+# ---------------------------------------------------------------------------
+
+def classify_modes(all_timings: list, color_depth: int) -> Classification:
+    """Classify *all_timings* into VIC / DTD / DisplayID groups.
+
+    Parameters
+    ----------
+    all_timings :
+        List of timing dicts produced by :func:`compute_timing`.
+    color_depth :
+        Bits-per-channel (6/8/10/12); defaults to 8 when falsy.
+
+    Returns
+    -------
+    Classification
+        Frozen dataclass with all fields described in the JS spec.
+    """
+    vic_modes: list = []
+    dtd_modes: list = []
+    display_id_modes: list = []
+    all_vics_set: set[int] = {1}  # VIC 1 always auto-included
+
+    # Phase 1: classify each timing
+    for timing in all_timings:
+        vics = find_matching_vics(timing["hActive"], timing["vActive"], timing["refreshRate"])
+        if vics:
+            vic_modes.append({"timing": timing, "vics": vics})
+            for v in vics:
+                all_vics_set.add(v)
+        elif timing["pixelClockKhz"] <= MAX_DTD_CLOCK_KHZ:
+            dtd_modes.append(timing)
+        else:
+            display_id_modes.append(timing)
+
+    # Phase 2: preferred VIC
+    # Only if vic_modes is non-empty AND the first vic_mode's timing IS the
+    # very first timing object (identity check, like JS `===`).
+    preferred_vic: int | None = None
+    if vic_modes and vic_modes[0]["timing"] is all_timings[0]:
+        preferred_vic = vic_modes[0]["vics"][0]
+
+    # Phase 3: lead VIC — preferredVic, else first non-1 VIC from vicModes
+    lead_vic: int | None = preferred_vic
+    if not lead_vic:
+        for vm in vic_modes:
+            non_one = next((v for v in vm["vics"] if v != 1), None)
+            if non_one is not None:
+                lead_vic = non_one
+                break
+
+    # Phase 4: all_vics ordering — [lead, *sorted(rest)] or just sorted
+    if lead_vic:
+        all_vics = (lead_vic,) + tuple(
+            sorted(v for v in all_vics_set if v != lead_vic)
+        )
+    else:
+        all_vics = tuple(sorted(all_vics_set))
+
+    # Phase 5: max VIC clock from VIC_TABLE
+    max_vic_clock_khz = 0
+    for vic in all_vics:
+        info = VIC_TABLE.get(vic)
+        if info and info["clockKhz"] > max_vic_clock_khz:
+            max_vic_clock_khz = info["clockKhz"]
+
+    # Phase 6: FRL computation
+    max_cvt_clock_khz = max((t["pixelClockKhz"] for t in all_timings), default=0)
+    max_clock_khz = max(max_cvt_clock_khz, max_vic_clock_khz)
+    max_pixel_clock_mhz = max_clock_khz / 1000
+    bpc = color_depth or 8
+    required_gbps = max_pixel_clock_mhz * bpc * 3 / 1000
+    tmds_bandwidth_mhz = max_pixel_clock_mhz * (bpc / 8)
+    needs_frl = tmds_bandwidth_mhz > 600
+
+    frl_level = 0
+    if needs_frl:
+        for fl in FRL_LEVELS:
+            if fl["bandwidthGbps"] >= required_gbps:
+                frl_level = fl["level"]
+                break
+        # If no level is sufficient, cap at level 6
+        if frl_level == 0 and required_gbps > 0:
+            frl_level = 6
+
+    # Phase 7: needs_display_id
+    needs_display_id = len(display_id_modes) > 0
+
+    # Phase 8: fallback_dtd — only when preferred timing exceeds DTD limit
+    fallback_dtd: dict | None = None
+    preferred = all_timings[0] if all_timings else None
+    if preferred and preferred["pixelClockKhz"] > MAX_DTD_CLOCK_KHZ:
+        fallback_rates = [60, 50, 48, 30, 24]
+        for rate in fallback_rates:
+            fb = compute_timing(preferred["hActive"], preferred["vActive"], rate)
+            if fb["pixelClockKhz"] <= MAX_DTD_CLOCK_KHZ:
+                fb["width"] = preferred["hActive"]
+                fb["height"] = preferred["vActive"]
+                fallback_dtd = fb
+                break
+
+    return Classification(
+        vic_modes=vic_modes,
+        dtd_modes=dtd_modes,
+        display_id_modes=display_id_modes,
+        all_vics=all_vics,
+        preferred_vic=preferred_vic,
+        max_vic_clock_khz=max_vic_clock_khz,
+        needs_frl=needs_frl,
+        frl_level=frl_level,
+        needs_display_id=needs_display_id,
+        fallback_dtd=fallback_dtd,
+    )
+
+
+# ---------------------------------------------------------------------------
+# find_preferred_fallback  — port of findPreferredFallback (L19–25)
+# ---------------------------------------------------------------------------
+
+def find_preferred_fallback(width: int, height: int) -> dict | None:
+    """Find a CVT-RB timing for *width*×*height* that fits within the DTD limit.
+
+    Tries rates ``[60, 50, 48, 30, 24]`` in order and returns the first
+    timing with ``pixelClockKhz <= 655350``, enriched with ``width``/
+    ``height`` keys.  Returns ``None`` when no rate fits.
+    """
+    for rate in (60, 50, 48, 30, 24):
+        t = compute_timing(width, height, rate)
+        if t["pixelClockKhz"] <= MAX_DTD_CLOCK_KHZ:
+            t["width"] = width
+            t["height"] = height
+            return t
+    return None
