@@ -250,9 +250,10 @@ src/edid_generator/
     tui.py               Interactive TUI wizard (questionary + rich)
     mode_selection.py    ModeSelectionSession — resolution/RoR/ preferred mode flow
     planning.py          Extension planner — CTA-861 + DisplayID block allocation
-    edid.py              High-level EdidBuilder — assembles base block + extensions
+    edid.py              Domain value objects — EdidVersion, ColorDepth, DisplayInterface
     classification.py    HDMI/DP classification — VIC selection, HDR/FRL flags
     encoding/
+        __init__.py      build_edid_binary — assembles base block + extensions
         base_block.py    Base block encoding — header, DTD, descriptors, checksum
         cea_extension.py CTA-861 extension block encoding
         display_id.py    DisplayID 2.0 extension block encoding

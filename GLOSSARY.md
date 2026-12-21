@@ -8,7 +8,7 @@ The `ModeSelectionSession` flow in `mode_selection.py`. A stateful session objec
 
 ## EdidVersion
 
-A value object (defined in `timing.py`) representing the EDID major/minor version pair — `EdidVersion(major=1, minor=3)` for HDMI, `EdidVersion(major=1, minor=4)` for DisplayPort. The `.minor` field drives version-sensitive behavior: byte-20 flag values, block-map insertion (EDID 1.3 only), and CTA-861/DisplayID block header construction.
+A value object (defined in `edid.py`) representing the EDID minor version — the major version is implicitly 1. Construct it directly as `EdidVersion(minor=3)` or derive it from the interface: `EdidVersion.from_interface("HDMI")` → 1.3 and `EdidVersion.from_interface("DisplayPort")` → 1.4. The `.minor` int field (with the `.name` property returning `"1.3"`/`"1.4"`) drives version-sensitive behavior: byte-20 video-input flags (EDID 1.4+), block-map insertion (EDID 1.3 only), and the range-limits descriptor.
 
 ## extension-planner
 
@@ -40,7 +40,7 @@ DisplayID 2.0 extension blocks (tag 0x70) for ultra-high-bandwidth modes whose p
 
 ## FRL
 
-Fixed Rate Link — an HDMI 2.1 feature that reserves a fixed bandwidth for video data. Declared in the HDMI Forum Vendor Specific Data Block. The `constants.py` module defines FRL levels (e.g., level 1 = 12 Gbps per color channel) and the classification module sets the FRL flag when the configuration requires HDMI 2.1 bandwidth.
+Fixed Rate Link — an HDMI 2.1 feature that reserves a fixed bandwidth for video data. Declared in the HDMI Forum Vendor Specific Data Block. The `constants.py` module defines FRL levels (e.g., level 1 = 9 Gbps, up to level 6 = 48 Gbps) and the classification module sets the FRL flag when the configuration requires HDMI 2.1 bandwidth.
 
 ## block map
 
