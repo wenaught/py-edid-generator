@@ -1,12 +1,7 @@
 """Extension planner — block counts, DTD allocation, VIC ordering.
 
-Port of ``buildEdidBinary`` (lib/edid-builder.mjs L256–384) planning logic:
-compute_max_tmds_mhz, compute_first_block_dtd_capacity, allocate_dtd_timings,
-reorder_all_vics_for_dtd, plan_extensions.
-
-Candidate 5 dead-branch collapse: the JS L340–344 has two identical branches
-that both assign ``ceaDtdTimings.length > 1 ? ceaDtdTimings.slice(1) : []``.
-The Python implementation collapses these into a single expression.
+Computes TMDS clock, first-block DTD capacity, DTD timing allocation,
+VIC reordering, and extension block planning.
 """
 
 from __future__ import annotations
@@ -17,14 +12,17 @@ from dataclasses import dataclass
 from .classification import Classification, classify_modes
 from .constants import MAX_DTD_CLOCK_KHZ, VIC_STANDARD_TIMINGS, find_matching_vics
 
-
 # ---------------------------------------------------------------------------
 # Frozen dataclasses — return types
 # ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
 class DtdAllocation:
-    """DTD timing allocation between the base EDID block and CEA extensions."""
+    """DTD timing allocation between the base EDID block and CEA extensions.
+
+    :param base_block_timings: Timings allocated to the base block.
+    :param extra_timings: Timings allocated to CEA extensions.
+    """
 
     base_block_timings: list[dict]
     extra_timings: list[dict]
@@ -37,7 +35,13 @@ class ExtensionPlan:
     ``cea_extension_count`` and ``display_id_block_count`` are data blocks.
     ``needs_block_map`` is a separate block when HDMI + 2+ data blocks.
     ``total_extensions`` includes the block-map if applicable.
-    ``needs_cea_extension`` mirrors the JS ``needsCeaExtension`` guard.
+    ``needs_cea_extension`` mirrors the needs-CEA-extension guard.
+
+    :param cea_extension_count: Number of CEA extension blocks.
+    :param display_id_block_count: Number of DisplayID extension blocks.
+    :param needs_block_map: Whether a block map block is needed.
+    :param total_extensions: Total number of extension blocks.
+    :param needs_cea_extension: Whether a CEA extension is needed.
     """
 
     cea_extension_count: int
@@ -48,7 +52,7 @@ class ExtensionPlan:
 
 
 # ---------------------------------------------------------------------------
-# compute_max_tmds_mhz  — JS L256–262
+# compute_max_tmds_mhz
 # ---------------------------------------------------------------------------
 
 
@@ -61,19 +65,11 @@ def compute_max_tmds_mhz(
 
     Considers both CVT-computed pixel clocks and VIC standard clocks.
 
-    Parameters
-    ----------
-    all_timings:
-        List of timing dicts (at least one in practice).
-    color_depth:
-        Bits-per-channel (6/8/10/12).
-    classification:
-        Classification object (may be ``None`` — handled in callers).
-
-    Returns
-    -------
-    float
-        Maximum TMDS bandwidth in MHz.
+    :param all_timings: List of timing dicts (at least one in practice).
+    :param color_depth: Bits-per-channel (6/8/10/12).
+    :param classification: Classification object (may be ``None``).
+    :returns: Maximum TMDS bandwidth in MHz.
+    :rtype: float
     """
     max_cvt_clock_khz = max(
         (t["pixelClockKhz"] for t in all_timings),
@@ -97,23 +93,17 @@ def _first_block_dtd_capacity_from_data_block_size(
 
     This is the inner computation of
     ``compute_first_block_dtd_capacity``.  Tests can call this directly
-    without importing ``compute_data_block_size`` (which lands at Task 10).
+    without importing ``compute_data_block_size``.
 
-    Parameters
-    ----------
-    data_block_size:
-        Size of the CEA data block in bytes.
-
-    Returns
-    -------
-    int
-        Number of 18-byte DTDs that fit in the first CEA extension block.
+    :param data_block_size: Size of the CEA data block in bytes.
+    :returns: Number of 18-byte DTDs that fit in the first CEA block.
+    :rtype: int
     """
     return (127 - (4 + data_block_size)) // 18
 
 
 # ---------------------------------------------------------------------------
-# compute_first_block_dtd_capacity  — JS L267–270
+# compute_first_block_dtd_capacity
 # ---------------------------------------------------------------------------
 
 
@@ -125,29 +115,14 @@ def compute_first_block_dtd_capacity(
     """Compute how many DTDs fit in the first CEA extension block.
 
     This calls ``compute_data_block_size`` which is defined in
-    ``edid_generator.encoding.cea_extension`` (Task 10).  For T8,
-    the function raises a clear ``ImportError`` when the module is not
-    yet available — HDMI tests skip themselves with
-    ``pytest.importorskip``.
+    ``edid_generator.encoding.cea_extension``.
 
-    Parameters
-    ----------
-    state:
-        Generator state dict (``iface``, ``audio``, etc.).
-    hdmi_params:
-        ``None`` for DP; ``{"maxTmdsMhz": ..., "audioConfig": ...}`` for HDMI.
-    classification:
-        Classification of the timing modes.
-
-    Returns
-    -------
-    int
-        Number of 18-byte DTDs that fit in the first CEA extension block.
-
-    Raises
-    ------
-    ImportError
-        When ``compute_data_block_size`` is not yet available (pre-Task 10).
+    :param state: Generator state dict (``iface``, ``audio``, etc.).
+    :param hdmi_params: ``None`` for DP; ``{"maxTmdsMhz": ..., "audioConfig": ...}`` for HDMI.
+    :param classification: Classification of the timing modes.
+    :returns: Number of 18-byte DTDs that fit in the first CEA block.
+    :rtype: int
+    :raises ImportError: When ``compute_data_block_size`` is not yet available.
     """
     try:
         from edid_generator.encoding.cea_extension import (
@@ -164,7 +139,7 @@ def compute_first_block_dtd_capacity(
 
 
 # ---------------------------------------------------------------------------
-# reorder_all_vics_for_dtd  — JS L306–311 (immutable)
+# reorder_all_vics_for_dtd (immutable)
 # ---------------------------------------------------------------------------
 
 
@@ -177,18 +152,11 @@ def reorder_all_vics_for_dtd(
     Never mutates the input list.  Returns a copy unchanged when
     ``dtd_matching_vic`` is ``None`` or already first.
 
-    Parameters
-    ----------
-    all_vics:
-        Ordered list of VIC numbers.
-    dtd_matching_vic:
-        VIC that matches the first DTD resolution/rate, or ``None``.
-
-    Returns
-    -------
-    list[int]
-        Reordered list (``dtd_matching_vic`` first, then remaining VICs
+    :param all_vics: Ordered list of VIC numbers.
+    :param dtd_matching_vic: VIC that matches the first DTD resolution/rate, or ``None``.
+    :returns: Reordered list (``dtd_matching_vic`` first, then remaining VICs
         in their original order, excluding the moved VIC).
+    :rtype: list[int]
     """
     if dtd_matching_vic is None or (all_vics and all_vics[0] == dtd_matching_vic):
         return list(all_vics)
@@ -196,7 +164,7 @@ def reorder_all_vics_for_dtd(
 
 
 # ---------------------------------------------------------------------------
-# allocate_dtd_timings  — JS L326–358 (Candidate 5 dead-branch collapse)
+# allocate_dtd_timings (dead-branch collapse)
 # ---------------------------------------------------------------------------
 
 
@@ -209,27 +177,15 @@ def allocate_dtd_timings(
 ) -> DtdAllocation:
     """Allocate DTD timings between base block and CEA extensions.
 
-    Implements the JS L326–358 allocation rules with Candidate 5's
-    dead-branch collapse (the duplicated ``if/else`` at L340–344).
+    Implements the allocation rules with dead-branch collapse.
 
-    Parameters
-    ----------
-    is_hdmi:
-        ``True`` when the interface is HDMI.
-    base_block_dtd:
-        The timing dict for the base block (may be ``None`` for
-        impossible-preferred cases; caller is expected to raise).
-    dtd_modes:
-        List of DTD-mode timing dicts (not VIC modes, not DisplayID).
-    all_vics:
-        Reordered list of VIC numbers (pre-reordered by the caller).
-    needs_display_id:
-        Whether any DisplayID modes were classified.
-
-    Returns
-    -------
-    DtdAllocation
-        Frozen dataclass with ``base_block_timings`` and ``extra_timings``.
+    :param is_hdmi: ``True`` when the interface is HDMI.
+    :param base_block_dtd: The timing dict for the base block (may be ``None``).
+    :param dtd_modes: List of DTD-mode timing dicts.
+    :param all_vics: Reordered list of VIC numbers (pre-reordered by the caller).
+    :param needs_display_id: Whether any DisplayID modes were classified.
+    :returns: Frozen dataclass with ``base_block_timings`` and ``extra_timings``.
+    :rtype: DtdAllocation
     """
     # Identity filter: remove base_block_dtd from dtd_modes
     cea_dtd_timings = [t for t in dtd_modes if t is not base_block_dtd]
@@ -238,7 +194,7 @@ def allocate_dtd_timings(
     if is_hdmi:
         extra_timings = cea_dtd_timings
     else:
-        # Candidate 5 dead-branch collapse: both JS branches are identical
+        # Dead-branch collapse: both branches are identical
         extra_timings = (
             cea_dtd_timings[1:] if len(cea_dtd_timings) > 1 else []
         )
@@ -269,39 +225,23 @@ def allocate_dtd_timings(
 
 
 # ---------------------------------------------------------------------------
-# plan_extensions  — JS L278–384 (first half: planning logic)
+# plan_extensions (planning logic)
 # ---------------------------------------------------------------------------
 
 
 def plan_extensions(state: dict, all_timings: list[dict]) -> ExtensionPlan:
     """Plan extension blocks for an EDID binary.
 
-    This is the first half of ``buildEdidBinary`` (JS L278–384): it
-    classifies modes, determines the base block DTD, performs VIC
-    matching and reordering, allocates DTD timings, and computes
+    This planning step classifies modes, determines the base block DTD,
+    performs VIC matching and reordering, allocates DTD timings, and computes
     block counts — returning the ``ExtensionPlan``.
 
-    The T9 builder calls this function AND independently computes
-    base-block/extra timings via ``allocate_dtd_timings``.
-
-    Parameters
-    ----------
-    state:
-        Generator state dict with keys: ``iface``, ``colorDepth``,
+    :param state: Generator state dict with keys: ``iface``, ``colorDepth``,
         ``audio``, ``displayName``, ``mfgId``, ``dpi``, ``hdr``.
-    all_timings:
-        List of timing dicts (preferred first).
-
-    Returns
-    -------
-    ExtensionPlan
-        Frozen dataclass with block-count plan.
-
-    Raises
-    ------
-    Exception
-        If no base block DTD could be determined (preferred exceeds DTD
-        limit and no fallback).
+    :param all_timings: List of timing dicts (preferred first).
+    :returns: Frozen dataclass with block-count plan.
+    :rtype: ExtensionPlan
+    :raises ValueError: If no base block DTD could be determined.
     """
     is_hdmi = state["iface"] == "HDMI"
     color_depth = state.get("colorDepth", 8)
@@ -335,7 +275,7 @@ def plan_extensions(state: dict, all_timings: list[dict]) -> ExtensionPlan:
     # Step 4: Raise if no base block DTD
     if not base_block_dtd:
         preferred = all_timings[0]
-        raise Exception(
+        raise ValueError(
             f"Cannot generate EDID: preferred timing "
             f"{preferred['hActive']}x{preferred['vActive']}@{preferred['refreshRate']}Hz "
             f"exceeds DTD limit and no fallback could be computed"

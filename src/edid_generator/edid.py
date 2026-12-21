@@ -3,6 +3,8 @@
 Frozen dataclasses encoding EDID metadata (version, color depth, display
 interface) with delegate encoding to constants.COLOR_DEPTH_BITS and
 constants.INTERFACE_BITS.
+
+.. py:currentmodule:: edid_generator.edid
 """
 
 from __future__ import annotations
@@ -11,14 +13,16 @@ from dataclasses import dataclass
 
 from .constants import COLOR_DEPTH_BITS, INTERFACE_BITS
 
-
 # ---------------------------------------------------------------------------
 # EdidVersion
 # ---------------------------------------------------------------------------
 
 @dataclass(frozen=True, order=True)
 class EdidVersion:
-    """EDID minor version — `1.x`."""
+    """EDID minor version — `1.x`.
+
+    :param minor: EDID minor version number (3 for HDMI, 4 for DisplayPort).
+    """
 
     minor: int
 
@@ -33,6 +37,11 @@ class EdidVersion:
 
         HDMI → ``1.3``, DisplayPort → ``1.4``.
         Raises ``ValueError`` for any other interface name.
+
+        :param iface: Interface name ("HDMI" or "DisplayPort").
+        :returns: EDID version for the interface.
+        :rtype: EdidVersion
+        :raises ValueError: If *iface* is not a known interface.
         """
         _IFACE_MINOR = {
             "HDMI": 3,
@@ -52,7 +61,10 @@ class EdidVersion:
 
 @dataclass(frozen=True)
 class ColorDepth:
-    """Bits-per-channel colour depth (6, 8, 10, or 12)."""
+    """Bits-per-channel colour depth (6, 8, 10, or 12).
+
+    :param bpc: Bits per channel (6, 8, 10, or 12).
+    """
 
     bpc: int
 
@@ -61,6 +73,11 @@ class ColorDepth:
         """Create a ``ColorDepth`` from *bpc* (6/8/10/12).
 
         Raises ``ValueError`` for any other value.
+
+        :param bpc: Bits per channel (6, 8, 10, or 12).
+        :returns: ColorDepth instance.
+        :rtype: ColorDepth
+        :raises ValueError: If *bpc* is not 6, 8, 10, or 12.
         """
         if bpc not in COLOR_DEPTH_BITS:
             raise ValueError(
@@ -70,7 +87,11 @@ class ColorDepth:
         return cls(bpc=bpc)
 
     def encode_video_input_bits(self) -> int:
-        """Return the 3-bit EDID video-input field for this colour depth."""
+        """Return the 3-bit EDID video-input field for this colour depth.
+
+        :returns: 3-bit color depth field value.
+        :rtype: int
+        """
         return COLOR_DEPTH_BITS[self.bpc]
 
 
@@ -80,7 +101,10 @@ class ColorDepth:
 
 @dataclass(frozen=True)
 class DisplayInterface:
-    """Physical display interface type."""
+    """Physical display interface type.
+
+    :param name: Interface name ("HDMI" or "DisplayPort").
+    """
 
     name: str
 
@@ -92,7 +116,11 @@ class DisplayInterface:
             )
 
     def encode_video_input_bits(self) -> int:
-        """Return the 4-bit EDID video-input field for this interface."""
+        """Return the 4-bit EDID video-input field for this interface.
+
+        :returns: 4-bit interface field value.
+        :rtype: int
+        """
         return INTERFACE_BITS[self.name]
 
     def edid_version(self, edid_version: EdidVersion | None = None) -> EdidVersion:
@@ -101,6 +129,10 @@ class DisplayInterface:
         When *edid_version* is ``None``, derive the default from
         ``self.name`` via :meth:`EdidVersion.from_interface`.
         When a version is passed, return it unchanged.
+
+        :param edid_version: Optional EDID version to return as-is.
+        :returns: EDID version for this interface.
+        :rtype: EdidVersion
         """
         if edid_version is None:
             return EdidVersion.from_interface(self.name)

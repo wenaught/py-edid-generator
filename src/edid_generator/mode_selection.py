@@ -1,10 +1,10 @@
 """Mode-selection session core (TUI-free).
 
-Port of JS ``generate-edid.mjs`` L184–476, minus all ``p.*`` (prompt/UI) calls.
-Returns rich result objects so the TUI adapter (Task 11) can map them to
-prompts.
+Stateful session for selecting display resolutions, refresh rates, and
+preferred mode. Returns rich result objects so the TUI adapter can map
+them to prompts.
 
-VIC tracking + SVD rollback match JS exactly.
+VIC tracking and SVD rollback are implemented exactly.
 """
 
 from __future__ import annotations
@@ -12,7 +12,7 @@ from __future__ import annotations
 from dataclasses import dataclass, field
 from typing import Any
 
-from .classification import Classification, classify_modes, find_preferred_fallback
+from .classification import Classification, find_preferred_fallback
 from .constants import (
     FRL_LEVELS,
     MAX_DTD_CLOCK_KHZ,
@@ -24,7 +24,6 @@ from .constants import (
 )
 from .timing import compute_timing
 
-
 # ---------------------------------------------------------------------------
 # Result dataclasses
 # ---------------------------------------------------------------------------
@@ -32,7 +31,13 @@ from .timing import compute_timing
 
 @dataclass
 class AddModeResult:
-    """Return value of :meth:`ModeSelectionSession.add_mode`."""
+    """Return value of :meth:`ModeSelectionSession.add_mode`.
+
+    :param ok: Whether the mode was successfully added.
+    :param reason: Failure reason if not ok, otherwise ``None``.
+    :param timings: List of timing dicts for the added mode.
+    :param new_vics: List of new VIC numbers added.
+    """
 
     ok: bool
     reason: str | None = None
@@ -42,7 +47,13 @@ class AddModeResult:
 
 @dataclass
 class PrefResult:
-    """Return value of :meth:`ModeSelectionSession.choose_preferred`."""
+    """Return value of :meth:`ModeSelectionSession.choose_preferred`.
+
+    :param ok: Whether the preferred mode is valid.
+    :param reason: Failure reason if not ok, otherwise ``None``.
+    :param fallback: Fallback timing dict if clock exceeds DTD limit.
+    :param preferred_timing: The chosen preferred timing dict.
+    """
 
     ok: bool
     reason: str | None = None
@@ -56,9 +67,14 @@ class PrefResult:
 
 
 class ModeSelectionSession:
-    """Stateful selection session mirroring the JS mode-selection loop.
+    """Stateful selection session for the mode-selection flow.
 
     Attributes exposed for inspection (the TUI adapter reads these).
+
+    :param added_vic_set: Set of VIC numbers already added (default {1}).
+    :param current_vic_count: Current VIC count (default 1).
+    :param selected_modes: List of selected mode dicts.
+    :param all_timings: Flat list of all timing dicts.
     """
 
     def __init__(
@@ -79,7 +95,7 @@ class ModeSelectionSession:
     # ------------------------------------------------------------------
 
     def resolution_options(self) -> list[dict[str, Any]]:
-        """Build resolution picker options (mirrors JS L192–210).
+        """Build resolution picker options.
 
         Returns a list of dicts with keys ``"value"``, ``"label"``, and
         ``"hint"``.  Appends a ``"custom"`` entry and, when
@@ -122,12 +138,17 @@ class ModeSelectionSession:
     # ------------------------------------------------------------------
 
     def rate_options(self, width: int, height: int) -> tuple[list[dict[str, Any]], list[int]]:
-        """Build refresh-rate picker options (mirrors JS L254–276).
+        """Build refresh-rate picker options.
 
         Returns ``(options, default_rates)`` where *options* is a list of
         dicts with ``"value"``, ``"label"``, and optional ``"hint"`` keys,
         and *default_rates* is the list of initial checkmark values for the
         multi-select UI.
+
+        :param width: Horizontal active pixels.
+        :param height: Vertical active lines.
+        :returns: Tuple of (options list, default rates list).
+        :rtype: tuple[list[dict], list[int]]
         """
         vic_rates = get_vic_rates_for_resolution(width, height)
         is_vic_resolution = len(vic_rates) > 0
@@ -169,10 +190,15 @@ class ModeSelectionSession:
     ) -> AddModeResult:
         """Add a mode (width×height at multiple rates) to the session.
 
-        Implements VIC tracking and SVD rollback verbatim from JS.
-        Returns :class:`AddModeResult`.
+        Implements VIC tracking and SVD rollback.
+
+        :param width: Horizontal active pixels.
+        :param height: Vertical active lines.
+        :param rates: List of refresh rates in Hz.
+        :returns: AddModeResult with success/failure info.
+        :rtype: AddModeResult
         """
-        # Compute timings (JS L303–310)
+        # Compute timings
         mode_timings: list[dict] = []
         for rate in rates:
             timing = compute_timing(width, height, rate)
@@ -184,7 +210,7 @@ class ModeSelectionSession:
         if not mode_timings:
             return AddModeResult(ok=False, reason="No valid rates")
 
-        # VIC tracking (JS L316–334, logging omitted)
+        # VIC tracking
         new_vics: list[int] = []
         for mt in mode_timings:
             vics = find_matching_vics(width, height, mt["rate"])
@@ -196,7 +222,7 @@ class ModeSelectionSession:
 
         current_vic_count = len(self.added_vic_set)
 
-        # SVD rollback (JS L339–350)
+        # SVD rollback
         if current_vic_count > MAX_SVD_VICS:
             reason = (
                 f"SVD overflow: {current_vic_count}/{MAX_SVD_VICS} VICs. "
@@ -207,7 +233,7 @@ class ModeSelectionSession:
             for v in new_vics:
                 self.added_vic_set.discard(v)
             self.current_vic_count = len(self.added_vic_set)
-            # Remove timings (JS indexOf+splice → remove FIRST occurrence)
+            # Remove timings (remove first occurrence)
             for mt in mode_timings:
                 t = mt["timing"]
                 idx = -1
@@ -219,7 +245,7 @@ class ModeSelectionSession:
                     self.all_timings.pop(idx)
             return AddModeResult(ok=False, reason=reason, timings=mode_timings, new_vics=new_vics)
 
-        # Success — sync session state (JS L336: currentVicCount = addedVicSet.size)
+        # Success — sync session state
         self.current_vic_count = current_vic_count
         self.selected_modes.append(
             {"width": width, "height": height, "rates": mode_timings}
@@ -231,7 +257,11 @@ class ModeSelectionSession:
     # ------------------------------------------------------------------
 
     def summary_lines(self) -> list[str]:
-        """Human-readable summary of selected modes (mirrors JS L368–373)."""
+        """Human-readable summary of selected modes.
+
+        :returns: List of summary strings, one per selected mode.
+        :rtype: list[str]
+        """
         lines: list[str] = []
         for mode in self.selected_modes:
             rate_str = ", ".join(f"{mt['rate']}Hz" for mt in mode["rates"])
@@ -243,16 +273,20 @@ class ModeSelectionSession:
     # ------------------------------------------------------------------
 
     def choose_preferred(self, preferred_idx: int) -> PrefResult:
-        """Validate a candidate preferred mode index (single-shot).
+        """Validate a candidate preferred mode index.
 
-        Mirrors JS L380–444.  For the multi-timing case, validates that
-        the chosen timing's clock ≤ 655 MHz *or* has a valid fallback DTD.
-        For the single-timing case, same check applies.
+        For the multi-timing case, validates that the chosen timing's clock
+        ≤ 655 MHz or has a valid fallback DTD. For the single-timing case,
+        same check applies.
 
         Stores the chosen index internally so ``ordered_timings`` knows
         which index to rotate around.
+
+        :param preferred_idx: Index of the candidate preferred timing.
+        :returns: PrefResult with validation outcome.
+        :rtype: PrefResult
         """
-        # Multi-timing validation (JS L385–431)
+        # Multi-timing validation
         if len(self.all_timings) > 1:
             chosen_timing = self.all_timings[preferred_idx]
             if chosen_timing["pixelClockKhz"] > MAX_DTD_CLOCK_KHZ:
@@ -269,11 +303,11 @@ class ModeSelectionSession:
                         ),
                         preferred_timing=chosen_timing,
                     )
-                # With fallback, validation passes — cache and return (JS calls once)
+                # With fallback, validation passes — cache and return
                 self._preferred_idx = preferred_idx
                 return PrefResult(ok=True, fallback=fallback, preferred_timing=chosen_timing)
         else:
-            # Single-timing case (JS L435–443)
+            # Single-timing case
             chosen_timing = self.all_timings[0]
             if chosen_timing["pixelClockKhz"] > MAX_DTD_CLOCK_KHZ:
                 fallback = find_preferred_fallback(
@@ -304,7 +338,7 @@ class ModeSelectionSession:
         # Validation passed — store the index
         self._preferred_idx = preferred_idx
 
-        # High-clock multi-timing: cache fallback result (JS calls it once)
+        # High-clock multi-timing: cache fallback result
         fallback: dict | None = None
         if chosen_timing["pixelClockKhz"] > MAX_DTD_CLOCK_KHZ:
             fallback = find_preferred_fallback(
@@ -318,10 +352,14 @@ class ModeSelectionSession:
     # ------------------------------------------------------------------
 
     def default_preferred_index(self, excluded_indices: set[int] | None = None) -> int:
-        """Compute the default preferred index per JS L403–413.
+        """Compute the default preferred index.
 
         Sorts by pixel count (hActive × vActive) descending, then
         refreshRate descending, skipping excluded indices.
+
+        :param excluded_indices: Indices to skip when computing default.
+        :returns: Default preferred index.
+        :rtype: int
         """
         if excluded_indices is None:
             excluded_indices = set()
@@ -339,7 +377,12 @@ class ModeSelectionSession:
     # ------------------------------------------------------------------
 
     def ordered_timings(self, preferred_idx: int) -> list[dict]:
-        """Return timings with the preferred one first (mirrors JS L447–448)."""
+        """Return timings with the preferred one first.
+
+        :param preferred_idx: Index of the preferred timing.
+        :returns: Timings list with preferred timing first.
+        :rtype: list[dict]
+        """
         preferred = self.all_timings[preferred_idx]
         return [preferred] + [
             t for i, t in enumerate(self.all_timings) if i != preferred_idx
@@ -352,7 +395,13 @@ class ModeSelectionSession:
     def encoding_summary(
         self, classification: Classification, current_vic_count: int
     ) -> list[str]:
-        """Build encoding strategy lines (mirrors JS L451–476)."""
+        """Build encoding strategy lines.
+
+        :param classification: Classification of timing modes.
+        :param current_vic_count: Current VIC count.
+        :returns: List of encoding strategy strings.
+        :rtype: list[str]
+        """
         lines: list[str] = [f"  SVD count: {current_vic_count}/{MAX_SVD_VICS}"]
 
         for vm in classification.vic_modes:
@@ -403,5 +452,10 @@ class ModeSelectionSession:
     # ------------------------------------------------------------------
 
     def default_filename(self, preferred_timing: dict) -> str:
-        """Generate default output filename (mirrors JS L479)."""
+        """Generate default output filename.
+
+        :param preferred_timing: Preferred timing dict.
+        :returns: Default filename string.
+        :rtype: str
+        """
         return f"{preferred_timing['hActive']}x{preferred_timing['vActive']}.bin"

@@ -1,29 +1,21 @@
 """Unit tests for dp_bandwidth module — pure functions only.
 
-Port of JS dp-bandwidth.mjs logic:
-  - DP_LINK_RATES values match exactly
-  - compute_dp_bandwidth formula matches JS
-  - find_min_dp_config iterates low→high rates, 1→4 lanes
-  - analyze_dp_modes returns results + worstCase
-  - parse_edid_decode_output parses canned edid-decode text
-  - parse_conformity extracts passes/warnings/fails
-  - parse_xml_to_json parses <BLOCKn>hex</BLOCKn> pattern
-  - verify_checksums sums 128-byte blocks mod 256
+Tests cover link rates, bandwidth computation, mode analysis, and
+edid-decode output parsing.
 """
 
 import pytest
 
 from edid_generator.dp_bandwidth import (
-    DP_LINK_RATES,
     DP_LANE_COUNTS,
+    DP_LINK_RATES,
+    analyze_dp_modes,
     compute_dp_bandwidth,
     find_min_dp_config,
-    analyze_dp_modes,
 )
 
-
 # ============================================================================
-# DP_LINK_RATES — verbatim values from JS dp-bandwidth.mjs L3–8
+# DP_LINK_RATES
 # ============================================================================
 
 class TestDpLinkRates:
@@ -57,7 +49,7 @@ class TestDpLaneCounts:
 
 
 # ============================================================================
-# compute_dp_bandwidth — JS formula: pixelClockKhz * 1000 * colorDepth * 3 / 1e9
+# compute_dp_bandwidth — pixelClockKhz * 1000 * colorDepth * 3 / 1e9
 # ============================================================================
 
 class TestComputeDpBandwidth:

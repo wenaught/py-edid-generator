@@ -1,7 +1,6 @@
 """Tests for ``mode_selection`` — selection session, VIC tracking, preferred feedback.
 
-Port of JS ``generate-edid.mjs`` L184–476 (selection session core), minus all
-``p.*`` (prompt/UI) calls.  Tests verify:
+Tests verify:
 
   * resolution/rate option shapes and hints
   * VIC tracking on ``add_mode``
@@ -13,17 +12,12 @@ Port of JS ``generate-edid.mjs`` L184–476 (selection session core), minus all
   * ``default_filename`` format
 """
 
-import pytest
 
-from edid_generator.constants import MAX_SVD_VICS, find_matching_vics
-from edid_generator.classification import Classification, classify_modes
+from edid_generator.classification import classify_modes
 from edid_generator.mode_selection import (
-    AddModeResult,
     ModeSelectionSession,
-    PrefResult,
 )
 from edid_generator.timing import compute_timing
-
 
 # ---------------------------------------------------------------------------
 # Resolution & rate options
@@ -164,8 +158,8 @@ class TestSVDOFlowRollback:
         assert len(s.all_timings) == len(before_timings)
         assert s.selected_modes == before_selected
 
-    def test_svd_overflow_reason_matches_js(self):
-        """Reason string uses the post-add VIC count (JS L340)."""
+    def test_svd_overflow_reason(self):
+        """Reason string uses the post-add VIC count."""
         s = ModeSelectionSession()
         # 31 VICs excluding VIC 16
         s.added_vic_set = set(range(2, 16)) | set(range(17, 34))
@@ -186,13 +180,13 @@ class TestSVDOFlowRollback:
         assert len(s.all_timings) == 0
 
     def test_timing_dict_mutated_even_on_rollback(self):
-        """JS mutates timing dict BEFORE rollback; returned timings still have width/height."""
+        """Timing dict is mutated before rollback; returned timings still have width/height."""
         s = ModeSelectionSession()
         s.added_vic_set = set(range(2, 16)) | set(range(17, 34))
         s.current_vic_count = 31
 
         r = s.add_mode(1920, 1080, [60])
-        # The returned mode timings should have width/height (JS mutates before rollback)
+        # The returned mode timings should have width/height
         assert r.timings[0]["timing"]["width"] == 1920
         assert r.timings[0]["timing"]["height"] == 1080
 

@@ -3,8 +3,8 @@
 from datetime import datetime
 
 import pytest
-from edid_generator.edid import EdidVersion, ColorDepth, DisplayInterface
 
+from edid_generator.edid import ColorDepth, DisplayInterface, EdidVersion
 
 # ---------------------------------------------------------------------------
 # Brief's verbatim test functions
@@ -162,9 +162,9 @@ class TestDisplayInterface:
 
 import pytest
 
-from edid_generator.timing import compute_timing
-from edid_generator.encoding.base_block import build_base_block
 from edid_generator.classification import classify_modes
+from edid_generator.encoding.base_block import build_base_block
+from edid_generator.timing import compute_timing
 
 
 @pytest.fixture
@@ -194,9 +194,9 @@ def _state_dp():
 
 
 def test_week_year_injection(_state_hdmi):
-    """Week/year byte 16-17 must match the JS formula for a fixed date.
+    """Week/year byte 16-17 for a fixed injected date.
 
-    For 2026-12-21: 2026-01-01 is Thursday (JS getDay=4),
+    For 2026-12-21: 2026-01-01 is Thursday (getDay=4),
     days_since = 354 (0-indexed),
     ceil((354+4+1)/7) = ceil(51.28) = 52.  NOT 51.
     """

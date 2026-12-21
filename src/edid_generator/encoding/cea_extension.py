@@ -1,22 +1,17 @@
-"""CEA-861 extension block emitter — port of JS ``cea-extension.mjs``.
+"""CEA-861 extension block emitter.
 
 Implements CEA extension block building with all data blocks:
 SVD, HDMI VSDB, HF-VSDB, Audio, Speaker Allocation, VCDB, Colorimetry,
 HDR Static Metadata, VFPDB, NVRDB, and DTDs.
-
-Byte-for-byte parity with the JS ``buildCeaExtensionBlock`` and
-``computeDataBlockSize`` (lib/cea-extension.mjs).
 """
 
 from __future__ import annotations
 
-from ..classification import Classification
 from ..constants import VIC_TABLE
 from ..timing import compute_checksum, encode_detailed_timing
 
-
 # ---------------------------------------------------------------------------
-# needs_vfpdb_nvrdb  — JS L4–8
+# needs_vfpdb_nvrdb
 # ---------------------------------------------------------------------------
 
 
@@ -24,6 +19,10 @@ def needs_vfpdb_nvrdb(classification):
     """Return ``True`` if the preferred VIC has width or height ≥ 4096.
 
     This guards writing VFPDB and NVRDB data blocks per CTA-861-D.
+
+    :param classification: Classification object.
+    :returns: Whether VFPDB and NVRDB blocks are needed.
+    :rtype: bool
     """
     if not classification or not classification.preferred_vic:
         return False
@@ -64,7 +63,7 @@ def _write_ext_tag_data(buf, offset, tag_code, payload):
 
 
 # ---------------------------------------------------------------------------
-# write_svd_block  — JS L15–22
+# write_svd_block
 # ---------------------------------------------------------------------------
 
 
@@ -73,19 +72,11 @@ def write_svd_block(buf, offset, vic_list):
 
     Tag 2 (Video), one byte header + one byte per VIC.
 
-    Parameters
-    ----------
-    buf:
-        Bytearray (128 bytes).
-    offset:
-        Current write position.
-    vic_list:
-        List of VIC numbers.
-
-    Returns
-    -------
-    int
-        ``1 + len(vic_list)``.
+    :param buf: Bytearray (128 bytes).
+    :param offset: Current write position.
+    :param vic_list: List of VIC numbers.
+    :returns: ``1 + len(vic_list)``.
+    :rtype: int
     """
     length = len(vic_list)
     buf[offset] = (2 << 5) | length  # Tag 2 (Video), length = number of VICs
@@ -95,7 +86,7 @@ def write_svd_block(buf, offset, vic_list):
 
 
 # ---------------------------------------------------------------------------
-# write_hdmi_vsdb  — JS L28–46
+# write_hdmi_vsdb
 # ---------------------------------------------------------------------------
 
 
@@ -104,21 +95,12 @@ def write_hdmi_vsdb(buf, offset, state, hdmi_params):
 
     IEEE OUI 0x000C03 (HDMI Licensing), CEC phys addr 1.0.0.0.
 
-    Parameters
-    ----------
-    buf:
-        Bytearray (128 bytes).
-    offset:
-        Current write position.
-    state:
-        Generator state dict (must have ``colorDepth``).
-    hdmi_params:
-        Dict with ``maxTmdsMhz``.
-
-    Returns
-    -------
-    int
-        8.
+    :param buf: Bytearray (128 bytes).
+    :param offset: Current write position.
+    :param state: Generator state dict (must have ``colorDepth``).
+    :param hdmi_params: Dict with ``maxTmdsMhz``.
+    :returns: 8.
+    :rtype: int
     """
     buf[offset] = 0x67  # Tag 3 (VSDB), length 7
     buf[offset + 1] = 0x03  # IEEE OUI LSB
@@ -143,7 +125,7 @@ def write_hdmi_vsdb(buf, offset, state, hdmi_params):
 
 
 # ---------------------------------------------------------------------------
-# write_hf_vsdb  — JS L65–115
+# write_hf_vsdb
 # ---------------------------------------------------------------------------
 
 
@@ -156,23 +138,13 @@ def write_hf_vsdb(buf, offset, state, hdmi_params, classification):
     With FRL: 12 bytes (payload 11) — adds FRL rate, ALLM, VRR placeholders,
     DSC flag.
 
-    Parameters
-    ----------
-    buf:
-        Bytearray (128 bytes).
-    offset:
-        Current write position.
-    state:
-        Generator state dict (must have ``colorDepth``).
-    hdmi_params:
-        Dict with ``maxTmdsMhz``.
-    classification:
-        ``Classification`` object.
-
-    Returns
-    -------
-    int
-        ``1 + payload_len``.
+    :param buf: Bytearray (128 bytes).
+    :param offset: Current write position.
+    :param state: Generator state dict (must have ``colorDepth``).
+    :param hdmi_params: Dict with ``maxTmdsMhz``.
+    :param classification: ``Classification`` object.
+    :returns: ``1 + payload_len``.
+    :rtype: int
     """
     needs_frl = classification is not None and classification.needs_frl
     payload_len = 12 if needs_frl else 7
@@ -231,7 +203,7 @@ def write_hf_vsdb(buf, offset, state, hdmi_params, classification):
 
 
 # ---------------------------------------------------------------------------
-# write_audio_block  — JS L121–127
+# write_audio_block
 # ---------------------------------------------------------------------------
 
 
@@ -240,19 +212,11 @@ def write_audio_block(buf, offset, audio_config):
 
     Format: LPCM, sample rates 32+44.1+48 kHz, bit depths 16+20+24.
 
-    Parameters
-    ----------
-    buf:
-        Bytearray (128 bytes).
-    offset:
-        Current write position.
-    audio_config:
-        Dict with ``sadByte1``.
-
-    Returns
-    -------
-    int
-        4.
+    :param buf: Bytearray (128 bytes).
+    :param offset: Current write position.
+    :param audio_config: Dict with ``sadByte1``.
+    :returns: 4.
+    :rtype: int
     """
     buf[offset] = 0x23  # Tag 1 (Audio), length 3
     buf[offset + 1] = audio_config["sadByte1"]  # LPCM + channel count
@@ -262,26 +226,18 @@ def write_audio_block(buf, offset, audio_config):
 
 
 # ---------------------------------------------------------------------------
-# write_speaker_alloc  — JS L132–138
+# write_speaker_alloc
 # ---------------------------------------------------------------------------
 
 
 def write_speaker_alloc(buf, offset, audio_config):
     """Write Speaker Allocation Data Block (4 bytes).
 
-    Parameters
-    ----------
-    buf:
-        Bytearray (128 bytes).
-    offset:
-        Current write position.
-    audio_config:
-        Dict with ``speakerAlloc`` and ``speakerAlloc2``.
-
-    Returns
-    -------
-    int
-        4.
+    :param buf: Bytearray (128 bytes).
+    :param offset: Current write position.
+    :param audio_config: Dict with ``speakerAlloc`` and ``speakerAlloc2``.
+    :returns: 4.
+    :rtype: int
     """
     buf[offset] = 0x83  # Tag 4 (Speaker), length 3
     buf[offset + 1] = audio_config["speakerAlloc"]
@@ -291,7 +247,7 @@ def write_speaker_alloc(buf, offset, audio_config):
 
 
 # ---------------------------------------------------------------------------
-# compute_data_block_size  — JS L146–172
+# compute_data_block_size
 # ---------------------------------------------------------------------------
 
 
@@ -301,19 +257,11 @@ def compute_data_block_size(state, hdmi_params, classification):
     Used externally by ``planning.compute_first_block_dtd_capacity`` to
     determine how many DTDs fit in the first CEA extension block.
 
-    Parameters
-    ----------
-    state:
-        Generator state dict.
-    hdmi_params:
-        ``None`` for DP; ``{"maxTmdsMhz": ..., "audioConfig": ...}`` for HDMI.
-    classification:
-        ``Classification`` object (may be ``None``).
-
-    Returns
-    -------
-    int
-        Total data block size in bytes.
+    :param state: Generator state dict.
+    :param hdmi_params: ``None`` for DP; ``{"maxTmdsMhz": ..., "audioConfig": ...}`` for HDMI.
+    :param classification: ``Classification`` object (may be ``None``).
+    :returns: Total data block size in bytes.
+    :rtype: int
     """
     size = 0
 
@@ -342,7 +290,7 @@ def compute_data_block_size(state, hdmi_params, classification):
 
 
 # ---------------------------------------------------------------------------
-# build_cea_extension_block  — JS L184–288
+# build_cea_extension_block
 # ---------------------------------------------------------------------------
 
 
@@ -351,25 +299,14 @@ def build_cea_extension_block(
 ):
     """Build a CEA-861 extension block (128 bytes).
 
-    Parameters
-    ----------
-    timings:
-        List of timing dicts (up to 6 per block).
-    display_size_mm:
-        Dict with ``hMm`` and ``vMm`` keys.
-    is_first:
-        ``True`` for the first CEA extension block (includes data blocks).
-    state:
-        Generator state dict (``hdr``, ``colorDepth``, ``audio``, etc.).
-    hdmi_params:
-        ``None`` for DP; ``{"maxTmdsMhz": ..., "audioConfig": ...}`` for HDMI.
-    classification:
-        ``Classification`` object (may be ``None``).
-
-    Returns
-    -------
-    bytes
-        128-byte CEA extension block with valid checksum at byte 127.
+    :param timings: List of timing dicts (up to 6 per block).
+    :param display_size_mm: Dict with ``hMm`` and ``vMm`` keys.
+    :param is_first: ``True`` for the first CEA extension block (includes data blocks).
+    :param state: Generator state dict (``hdr``, ``colorDepth``, ``audio``, etc.).
+    :param hdmi_params: ``None`` for DP; ``{"maxTmdsMhz": ..., "audioConfig": ...}`` for HDMI.
+    :param classification: ``Classification`` object (may be ``None``).
+    :returns: 128-byte CEA extension block with valid checksum at byte 127.
+    :rtype: bytes
     """
     buf = bytearray(128)
 

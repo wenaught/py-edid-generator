@@ -1,4 +1,4 @@
-"""EDID decode helpers — port of JS ``tests/helpers.mjs``.
+"""EDID decode helpers.
 
 Provides:
   - ``generate_edid(config)`` — thin wrapper over ``build_edid_binary``.
@@ -23,9 +23,8 @@ from edid_generator.constants import AUDIO_CONFIGS
 from edid_generator.encoding import build_edid_binary
 from edid_generator.timing import compute_timing
 
-
 # ============================================================================
-# generate_edid — port of JS generateEdid (helpers.mjs L25–53)
+# generate_edid
 # ============================================================================
 
 def generate_edid(config: dict) -> dict:
@@ -76,7 +75,7 @@ def generate_edid(config: dict) -> dict:
 
 
 # ============================================================================
-# generate_and_decode — port of JS generateAndDecode (edid.test.mjs L10–15)
+# generate_and_decode
 # ============================================================================
 
 def generate_and_decode(config: dict) -> dict:
@@ -92,7 +91,7 @@ def generate_and_decode(config: dict) -> dict:
 
 
 # ============================================================================
-# run_edid_decode — port of JS runEdidDecode (helpers.mjs L60–105)
+# run_edid_decode
 # ============================================================================
 
 def run_edid_decode(binary: bytes) -> dict[str, Any]:
@@ -116,6 +115,7 @@ def run_edid_decode(binary: bytes) -> dict[str, Any]:
                 capture_output=True,
                 text=True,
                 timeout=10,
+                check=False,
             )
             text = proc.stdout + proc.stderr
         except (FileNotFoundError, subprocess.TimeoutExpired, OSError):
@@ -129,6 +129,7 @@ def run_edid_decode(binary: bytes) -> dict[str, Any]:
                 capture_output=True,
                 text=True,
                 timeout=10,
+                check=False,
             )
             with open(xml_path, "r") as f:
                 xml_content = f.read()
@@ -148,13 +149,13 @@ def run_edid_decode(binary: bytes) -> dict[str, Any]:
 
 
 # ============================================================================
-# parse_edid_decode_output — port of JS parseEdidDecodeOutput (helpers.mjs L110–287)
+# parse_edid_decode_output
 # ============================================================================
 
 def parse_edid_decode_output(text: str) -> dict[str, Any]:
     """Parse edid-decode text output into structured JSON.
 
-    Keeps the same field names in snake_case as the JS camelCase.
+    Keeps the same field names in snake_case.
     """
     result: dict[str, Any] = {
         "version": None,
@@ -402,7 +403,7 @@ def parse_edid_decode_output(text: str) -> dict[str, Any]:
 
 
 # ============================================================================
-# parse_conformity — port of JS parseConformity (helpers.mjs L292–320)
+# parse_conformity
 # ============================================================================
 
 def parse_conformity(text: str) -> dict:
@@ -435,7 +436,7 @@ def parse_conformity(text: str) -> dict:
 
 
 # ============================================================================
-# parse_xml_to_json — port of JS parseXmlToJson (helpers.mjs L326–337)
+# parse_xml_to_json
 # ============================================================================
 
 def parse_xml_to_json(xml: str) -> dict:
@@ -454,7 +455,7 @@ def parse_xml_to_json(xml: str) -> dict:
 
 
 # ============================================================================
-# verify_checksums — port of JS verifyChecksums (helpers.mjs L342–353)
+# verify_checksums
 # ============================================================================
 
 def verify_checksums(binary: bytes) -> list[dict]:
@@ -470,7 +471,7 @@ def verify_checksums(binary: bytes) -> list[dict]:
 
 
 # ============================================================================
-# filter_inherent_warnings — port of JS filterInherentWarnings (edid.test.mjs L23–34)
+# filter_inherent_warnings
 # ============================================================================
 
 def filter_inherent_warnings(warnings: list[str]) -> list[str]:

@@ -1,7 +1,8 @@
 # tests/test_smoke.py
-import edid_generator
 import subprocess
 import sys
+
+import edid_generator
 
 
 def test_module_version():
@@ -17,6 +18,7 @@ def test_cli_entrypoint():
     result = subprocess.run(
         [sys.executable, "-m", "edid_generator.cli"],
         capture_output=True,
+        check=False,
         text=True,
         timeout=10,
     )

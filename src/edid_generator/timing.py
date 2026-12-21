@@ -1,9 +1,11 @@
 """CVT-RB v1 timing calculator and EDID descriptor encoders.
 
-Port of JS lib/cvt.mjs + lib/timing.mjs for byte-for-byte EDID parity.
+Computes CVT Reduced Blanking v1 timing parameters and encodes EDID
+descriptors (DTD, range limits, display name, serial, checksum).
 """
 
 import math
+
 from edid_generator.constants import ESTABLISHED_TIMINGS_MAP
 
 # CVT-RB v1 constants
@@ -20,7 +22,13 @@ CLOCK_STEP_KHZ = 250  # Pixel clock granularity (kHz)
 # compute_vsync
 # ---------------------------------------------------------------------------
 def compute_vsync(width, height):
-    """Determine vertical sync pulse width based on aspect ratio."""
+    """Determine vertical sync pulse width based on aspect ratio.
+
+    :param width: Horizontal active pixels.
+    :param height: Vertical active lines.
+    :returns: Vertical sync pulse width in lines.
+    :rtype: int
+    """
     r = width / height
     if abs(r - 4 / 3) < 0.02:
         return 4
@@ -36,10 +44,17 @@ def compute_vsync(width, height):
 
 
 # ---------------------------------------------------------------------------
-# compute_timing  — port of cvt.mjs computeTiming
+# compute_timing
 # ---------------------------------------------------------------------------
 def compute_timing(width, height, refresh_rate):
-    """Compute CVT Reduced Blanking v1 timing parameters."""
+    """Compute CVT Reduced Blanking v1 timing parameters.
+
+    :param width: Horizontal active pixels.
+    :param height: Vertical active lines.
+    :param refresh_rate: Refresh rate in Hz.
+    :returns: Timing dictionary with pixel clock and blanking parameters.
+    :rtype: dict
+    """
     h_total = width + RB_H_BLANK
     v_sync = compute_vsync(width, height)
 
@@ -75,10 +90,17 @@ def compute_timing(width, height, refresh_rate):
 
 
 # ---------------------------------------------------------------------------
-# encode_mfg_id  — port of timing.mjs encodeMfgId
+# encode_mfg_id
 # ---------------------------------------------------------------------------
 def encode_mfg_id(c1, c2, c3):
-    """Encode a manufacturer ID from 3 uppercase letters into big-endian tuple."""
+    """Encode a manufacturer ID from 3 uppercase letters into big-endian tuple.
+
+    :param c1: First letter.
+    :param c2: Second letter.
+    :param c3: Third letter.
+    :returns: Big-endian encoded manufacturer ID as a 2-tuple of bytes.
+    :rtype: tuple[int, int]
+    """
     v = ((ord(c1) - 0x40) & 0x1f) << 10 \
       | ((ord(c2) - 0x40) & 0x1f) << 5 \
       | ((ord(c3) - 0x40) & 0x1f)
@@ -86,10 +108,17 @@ def encode_mfg_id(c1, c2, c3):
 
 
 # ---------------------------------------------------------------------------
-# encode_detailed_timing  — port of timing.mjs encodeDetailedTiming
+# encode_detailed_timing
 # ---------------------------------------------------------------------------
 def encode_detailed_timing(timing, display_size_mm):
-    """Encode a detailed timing descriptor (18 bytes)."""
+    """Encode a detailed timing descriptor (18 bytes).
+
+    :param timing: Timing dictionary produced by :func:`compute_timing`.
+    :param display_size_mm: Dict with ``hMm`` and ``vMm`` keys (physical size in mm).
+    :returns: 18-byte encoded DTD descriptor.
+    :rtype: bytes
+    :raises ValueError: If the pixel clock exceeds the EDID DTD limit of 655.35 MHz.
+    """
     buf = bytearray(18)
     t = timing
     d = display_size_mm
@@ -97,7 +126,7 @@ def encode_detailed_timing(timing, display_size_mm):
     clock_val = math.floor(t["pixelClockKhz"] / 10 + 0.5)
     if clock_val > 65535:
         clock_mhz = t["pixelClockKhz"] / 1000
-        raise Exception(
+        raise ValueError(
             f"Pixel clock {clock_mhz:.1f} MHz exceeds EDID DTD limit of 655.35 MHz "
             f"({t['hActive']}x{t['vActive']}@{t['refreshRate']}Hz)"
         )
@@ -137,7 +166,13 @@ def encode_detailed_timing(timing, display_size_mm):
 # detect_aspect_ratio
 # ---------------------------------------------------------------------------
 def detect_aspect_ratio(w, h):
-    """Detect the closest standard EDID aspect ratio code for a resolution."""
+    """Detect the closest standard EDID aspect ratio code for a resolution.
+
+    :param w: Horizontal active pixels.
+    :param h: Vertical active lines.
+    :returns: Aspect ratio code (0=16:10, 1=4:3, 2=5:4, 3=16:9).
+    :rtype: int
+    """
     ratio = w / h
     aspect_ratios = [
         (0b00, 16 / 10),
@@ -156,10 +191,17 @@ def detect_aspect_ratio(w, h):
 
 
 # ---------------------------------------------------------------------------
-# encode_standard_timing  — port of timing.mjs encodeStandardTiming
+# encode_standard_timing
 # ---------------------------------------------------------------------------
 def encode_standard_timing(h_active, v_active, refresh_rate):
-    """Encode a standard timing entry (2 bytes). Returns bytes or None."""
+    """Encode a standard timing entry (2 bytes).
+
+    :param h_active: Horizontal active pixels (must be 256–2288, multiple of 8).
+    :param v_active: Vertical active lines.
+    :param refresh_rate: Refresh rate in Hz (must be 60–123).
+    :returns: 2-byte encoded standard timing, or ``None`` if invalid.
+    :rtype: bytes or None
+    """
     if h_active < 256 or h_active > 2288 or h_active % 8 != 0:
         return None
     if refresh_rate < 60 or refresh_rate > 123:
@@ -173,10 +215,15 @@ def encode_standard_timing(h_active, v_active, refresh_rate):
 
 
 # ---------------------------------------------------------------------------
-# build_standard_timings  — port of timing.mjs buildStandardTimings
+# build_standard_timings
 # ---------------------------------------------------------------------------
 def build_standard_timings(timings):
-    """Build the 16-byte standard timings area (up to 8 entries)."""
+    """Build the 16-byte standard timings area (up to 8 entries).
+
+    :param timings: List of timing dictionaries.
+    :returns: 16-byte buffer with standard timing entries (unused entries are 0x01).
+    :rtype: bytes
+    """
     buf = bytearray(16)
     buf[:] = [0x01] * 16
     idx = 0
@@ -194,10 +241,15 @@ def build_standard_timings(timings):
 
 
 # ---------------------------------------------------------------------------
-# compute_established_timings  — port of timing.mjs computeEstablishedTimings
+# compute_established_timings
 # ---------------------------------------------------------------------------
 def compute_established_timings(timings):
-    """Compute established timings bitmap (3 bytes) from the list of timings."""
+    """Compute established timings bitmap (3 bytes) from the list of timings.
+
+    :param timings: List of timing dictionaries.
+    :returns: 3-element list of bytes for the established timings bitmap.
+    :rtype: list[int]
+    """
     bytelist = [0, 0, 0]
 
     for t in timings:
@@ -211,10 +263,17 @@ def compute_established_timings(timings):
 
 
 # ---------------------------------------------------------------------------
-# encode_range_limits  — port of timing.mjs encodeRangeLimits
+# encode_range_limits
 # ---------------------------------------------------------------------------
 def encode_range_limits(all_timings, edid_minor_version, max_vic_clock_khz=0):
-    """Encode a monitor range limits descriptor (18 bytes, tag 0xFD)."""
+    """Encode a monitor range limits descriptor (18 bytes, tag 0xFD).
+
+    :param all_timings: List of timing dictionaries.
+    :param edid_minor_version: EDID minor version (3 for HDMI, 4 for DisplayPort).
+    :param max_vic_clock_khz: Maximum VIC clock in kHz (default 0).
+    :returns: 18-byte encoded range limits descriptor.
+    :rtype: bytes
+    """
     buf = bytearray(18)
 
     min_vfreq = float('inf')
@@ -228,16 +287,11 @@ def encode_range_limits(all_timings, edid_minor_version, max_vic_clock_khz=0):
         h_total = t["hActive"] + t["hBlanking"]
         h_freq_khz = t["pixelClockKhz"] / h_total
 
-        if v_freq < min_vfreq:
-            min_vfreq = v_freq
-        if v_freq > max_vfreq:
-            max_vfreq = v_freq
-        if h_freq_khz < min_hfreq:
-            min_hfreq = h_freq_khz
-        if h_freq_khz > max_hfreq:
-            max_hfreq = h_freq_khz
-        if t["pixelClockKhz"] > max_pixel_clock:
-            max_pixel_clock = t["pixelClockKhz"]
+        min_vfreq = min(min_vfreq, v_freq)
+        max_vfreq = max(max_vfreq, v_freq)
+        min_hfreq = min(min_hfreq, h_freq_khz)
+        max_hfreq = max(max_hfreq, h_freq_khz)
+        max_pixel_clock = max(max_pixel_clock, t["pixelClockKhz"])
 
     buf[0] = 0
     buf[1] = 0
@@ -282,10 +336,15 @@ def encode_range_limits(all_timings, edid_minor_version, max_vic_clock_khz=0):
 
 
 # ---------------------------------------------------------------------------
-# encode_display_name  — port of timing.mjs encodeDisplayName
+# encode_display_name
 # ---------------------------------------------------------------------------
 def encode_display_name(name):
-    """Encode a display name descriptor (18 bytes, tag 0xFC)."""
+    """Encode a display name descriptor (18 bytes, tag 0xFC).
+
+    :param name: Display name string (max 13 characters).
+    :returns: 18-byte encoded display name descriptor.
+    :rtype: bytes
+    """
     buf = bytearray(18)
     buf[0] = 0
     buf[1] = 0
@@ -307,10 +366,15 @@ def encode_display_name(name):
 
 
 # ---------------------------------------------------------------------------
-# encode_serial_descriptor  — port of timing.mjs encodeSerialDescriptor
+# encode_serial_descriptor
 # ---------------------------------------------------------------------------
 def encode_serial_descriptor(serial):
-    """Encode a serial number descriptor (18 bytes, tag 0xFF)."""
+    """Encode a serial number descriptor (18 bytes, tag 0xFF).
+
+    :param serial: Serial number (converted to string, max 13 characters).
+    :returns: 18-byte encoded serial descriptor.
+    :rtype: bytes
+    """
     buf = bytearray(18)
     buf[0] = 0
     buf[1] = 0
@@ -332,10 +396,16 @@ def encode_serial_descriptor(serial):
 
 
 # ---------------------------------------------------------------------------
-# compute_display_size_mm  — port of timing.mjs computeDisplaySizeMm
+# compute_display_size_mm
 # ---------------------------------------------------------------------------
 def compute_display_size_mm(preferred_timing, dpi):
-    """Compute display physical size in mm from preferred resolution and DPI."""
+    """Compute display physical size in mm from preferred resolution and DPI.
+
+    :param preferred_timing: Timing dictionary with ``hActive`` and ``vActive`` keys.
+    :param dpi: Dots per inch.
+    :returns: Dict with ``hMm`` and ``vMm`` keys (size in millimetres).
+    :rtype: dict
+    """
     return {
         "hMm": math.floor((preferred_timing["hActive"] * 25.4) / dpi + 0.5),
         "vMm": math.floor((preferred_timing["vActive"] * 25.4) / dpi + 0.5),
@@ -343,10 +413,17 @@ def compute_display_size_mm(preferred_timing, dpi):
 
 
 # ---------------------------------------------------------------------------
-# compute_checksum  — port of timing.mjs computeChecksum
+# compute_checksum
 # ---------------------------------------------------------------------------
 def compute_checksum(block):
-    """Compute EDID block checksum. Sum of all 128 bytes must be 0 mod 256."""
+    """Compute EDID block checksum.
+
+    The sum of all 128 bytes must equal 0 modulo 256.
+
+    :param block: 128-byte block (bytearray or bytes).
+    :returns: Checksum byte value (0–255).
+    :rtype: int
+    """
     s = 0
     for i in range(127):
         s += block[i]

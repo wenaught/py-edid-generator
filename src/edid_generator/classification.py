@@ -1,8 +1,7 @@
 """Mode classification and preferred fallback (the `mode-selection` core).
 
-Port of JS ``classifyModes`` (lib/edid-builder.mjs L33–136) and
-``findPreferredFallback`` (generate-edid.mjs L19–25, also duplicated at
-edid-builder.mjs L108–122).
+Classifies timing modes into VIC / DTD / DisplayID groups and computes
+preferred-mode fallback logic.
 """
 
 from __future__ import annotations
@@ -12,9 +11,8 @@ from dataclasses import dataclass
 from .constants import FRL_LEVELS, MAX_DTD_CLOCK_KHZ, VIC_TABLE, find_matching_vics
 from .timing import compute_timing
 
-
 # ---------------------------------------------------------------------------
-# Classification — frozen dataclass mirroring the JS return value
+# Classification — frozen dataclass
 # ---------------------------------------------------------------------------
 
 @dataclass(frozen=True)
@@ -27,6 +25,17 @@ class Classification:
     as ``tuple`` (not ``list``) so the VIC list cannot be mutated in place.
     The timing dict references are left as-is to preserve ``is``-identity
     semantics that the planner relies on.
+
+    :param vic_modes: List of VIC-mode timing dicts.
+    :param dtd_modes: List of DTD-mode timing dicts.
+    :param display_id_modes: List of DisplayID-mode timing dicts.
+    :param all_vics: Ordered tuple of all VIC numbers.
+    :param preferred_vic: Preferred VIC number, or ``None``.
+    :param max_vic_clock_khz: Maximum VIC clock in kHz.
+    :param needs_frl: Whether FRL is required.
+    :param frl_level: FRL level number.
+    :param needs_display_id: Whether any DisplayID modes were classified.
+    :param fallback_dtd: Fallback DTD timing dict, or ``None``.
     """
 
     vic_modes: list
@@ -42,23 +51,18 @@ class Classification:
 
 
 # ---------------------------------------------------------------------------
-# classify_modes  — port of classifyModes (edid-builder.mjs L33–136)
+# classify_modes
 # ---------------------------------------------------------------------------
 
 def classify_modes(all_timings: list, color_depth: int) -> Classification:
     """Classify *all_timings* into VIC / DTD / DisplayID groups.
 
-    Parameters
-    ----------
-    all_timings :
+    :param all_timings:
         List of timing dicts produced by :func:`compute_timing`.
-    color_depth :
+    :param color_depth:
         Bits-per-channel (6/8/10/12); defaults to 8 when falsy.
-
-    Returns
-    -------
-    Classification
-        Frozen dataclass with all fields described in the JS spec.
+    :returns: Frozen dataclass describing the classification.
+    :rtype: Classification
     """
     vic_modes: list = []
     dtd_modes: list = []
@@ -79,7 +83,7 @@ def classify_modes(all_timings: list, color_depth: int) -> Classification:
 
     # Phase 2: preferred VIC
     # Only if vic_modes is non-empty AND the first vic_mode's timing IS the
-    # very first timing object (identity check, like JS `===`).
+    # very first timing object (identity check).
     preferred_vic: int | None = None
     if vic_modes and vic_modes[0]["timing"] is all_timings[0]:
         preferred_vic = vic_modes[0]["vics"][0]
@@ -158,7 +162,7 @@ def classify_modes(all_timings: list, color_depth: int) -> Classification:
 
 
 # ---------------------------------------------------------------------------
-# find_preferred_fallback  — port of findPreferredFallback (L19–25)
+# find_preferred_fallback
 # ---------------------------------------------------------------------------
 
 def find_preferred_fallback(width: int, height: int) -> dict | None:
@@ -167,6 +171,11 @@ def find_preferred_fallback(width: int, height: int) -> dict | None:
     Tries rates ``[60, 50, 48, 30, 24]`` in order and returns the first
     timing with ``pixelClockKhz <= 655350``, enriched with ``width``/
     ``height`` keys.  Returns ``None`` when no rate fits.
+
+    :param width: Horizontal active pixels.
+    :param height: Vertical active lines.
+    :returns: Timing dict with ``width``/``height`` keys, or ``None``.
+    :rtype: dict or None
     """
     for rate in (60, 50, 48, 30, 24):
         t = compute_timing(width, height, rate)

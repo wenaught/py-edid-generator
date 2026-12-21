@@ -1,16 +1,16 @@
 """Tests for src/edid_generator/classification.py — classify_modes + find_preferred_fallback.
-
-Port of JS `classifyModes` (lib/edid-builder.mjs L33–136) and
-`findPreferredFallback` (generate-edid.mjs L19–25).
 """
 
 from dataclasses import FrozenInstanceError
 
 import pytest
 
+from edid_generator.classification import (
+    Classification,
+    classify_modes,
+    find_preferred_fallback,
+)
 from edid_generator.timing import compute_timing
-from edid_generator.classification import classify_modes, find_preferred_fallback, Classification
-
 
 # ---------------------------------------------------------------------------
 # test_classify_single_vic_mode  — 1920×1080@60 → VIC 16
@@ -325,7 +325,7 @@ def test_classification_is_frozen_dataclass():
 # ---------------------------------------------------------------------------
 
 def test_classification_fields_present():
-    """Classification has all expected fields from the JS spec."""
+    """Classification has all expected fields."""
     timings = [compute_timing(1920, 1080, 60)]
     c = classify_modes(timings, 8)
     assert hasattr(c, "vic_modes")

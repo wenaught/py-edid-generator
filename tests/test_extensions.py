@@ -12,11 +12,10 @@ Tests for:
   - ``encode_display_params_block`` (T10)
 """
 
-import pytest
 
 from edid_generator.classification import classify_modes
-from edid_generator.constants import VIC_TABLE
 from edid_generator.encoding.cea_extension import (
+    _write_ext_tag_data,
     build_cea_extension_block,
     compute_data_block_size,
     needs_vfpdb_nvrdb,
@@ -25,20 +24,20 @@ from edid_generator.encoding.cea_extension import (
     write_hf_vsdb,
     write_speaker_alloc,
     write_svd_block,
-    _write_ext_tag_data,
 )
 from edid_generator.encoding.display_id import (
     build_display_id_extension_block,
     detect_display_id_aspect,
     encode_cie_xy,
-    encode_display_params_block,
-    encode_type_vii_timing,
 )
 from edid_generator.planning import (
-    compute_first_block_dtd_capacity,
     compute_max_tmds_mhz,
 )
-from edid_generator.timing import compute_checksum, compute_display_size_mm, compute_timing
+from edid_generator.timing import (
+    compute_checksum,
+    compute_display_size_mm,
+    compute_timing,
+)
 
 # ---------------------------------------------------------------------------
 # Helpers
@@ -118,7 +117,7 @@ class TestDataBlockSize:
     """Tests for compute_data_block_size."""
 
     def test_hdmi_4k60_10bpc_hdr_audio71(self):
-        """HDMI 3840x2160@60 10bpc HDR surround71: expected size from JS formula.
+        """HDMI 3840x2160@60 10bpc HDR surround71: expected size.
 
         SVD: 1 + len(all_vics) = 1 + 2 = 3
         HDMI VSDB: 8
@@ -173,7 +172,7 @@ class TestDataBlockSize:
         hdmi_params = _make_hdmi_params(max_tmds)
         state = _state(color_depth=12, hdr=False)
 
-        result = compute_data_block_size(state, hdmi_params, classification)
+        compute_data_block_size(state, hdmi_params, classification)
 
         # needs_frl should be True for 4K120 12bpc
         assert classification.needs_frl is True
@@ -201,9 +200,9 @@ class TestDataBlockSize:
         assert result == 9
 
     def test_size_matches_golden_first_block_cea(self):
-        """The data_block_size matches the JS golden's DTD offset.
+        """The data_block_size matches the expected DTD offset.
 
-        hdmi_4k60_10bpc_hdr_audio71 golden CEA block has data_block_end at 0x30 = 48.
+        The first CEA block has data_block_end at 0x30 = 48.
         data_block_end = 4 + data_block_size → data_block_size = 44.
 
         Breakdown:

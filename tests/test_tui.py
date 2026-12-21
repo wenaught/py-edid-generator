@@ -2,9 +2,7 @@
 
 from __future__ import annotations
 
-import io
 import sys
-import unittest
 from pathlib import Path
 from unittest import mock
 
@@ -223,7 +221,7 @@ def test_run_wizard_cancel_at_confirm() -> None:
             mock.patch("questionary.checkbox") as mock_checkbox, \
             mock.patch("questionary.confirm") as mock_confirm, \
             mock.patch("shutil.which", return_value=None), \
-            mock.patch("edid_generator.tui._console") as mock_console:
+            mock.patch("edid_generator.tui._console"):
 
         mock_text.side_effect = text_calls
         mock_select.side_effect = select_calls
@@ -266,7 +264,7 @@ def test_run_wizard_custom_resolution(monkeypatch, tmp_path) -> None:
             mock.patch("questionary.checkbox") as mock_checkbox, \
             mock.patch("questionary.confirm") as mock_confirm, \
             mock.patch("shutil.which", return_value=None), \
-            mock.patch("edid_generator.tui._console") as mock_console:
+            mock.patch("edid_generator.tui._console"):
 
         mock_text.side_effect = text_calls
         mock_select.side_effect = select_calls
@@ -294,7 +292,7 @@ def test_run_wizard_no_hdr_prompt(monkeypatch, tmp_path) -> None:
             mock.patch("questionary.checkbox") as mock_checkbox, \
             mock.patch("questionary.confirm") as mock_confirm, \
             mock.patch("shutil.which", return_value=None), \
-            mock.patch("edid_generator.tui._console") as mock_console:
+            mock.patch("edid_generator.tui._console"):
 
         text_calls = [
             _mock_text("Custom"),
@@ -340,7 +338,7 @@ def test_run_wizard_audio_prompt(monkeypatch, tmp_path) -> None:
             mock.patch("questionary.checkbox") as mock_checkbox, \
             mock.patch("questionary.confirm") as mock_confirm, \
             mock.patch("shutil.which", return_value=None), \
-            mock.patch("edid_generator.tui._console") as mock_console:
+            mock.patch("edid_generator.tui._console"):
 
         text_calls = [
             _mock_text("Custom"),
@@ -425,7 +423,7 @@ def test_rate_validation() -> None:
 
 
 # ---------------------------------------------------------------------------
-# test_message_strings: verify exact prompt strings match the JS wizard
+# test_message_strings: verify exact prompt strings
 # ---------------------------------------------------------------------------
 
 
@@ -501,19 +499,13 @@ def test_build_status_message() -> None:
 
 
 def test_validate_string_format() -> None:
-    """Validate strings should match JS wording."""
+    """Validate strings match the wizard wording."""
     source = Path(__import__("edid_generator.tui", fromlist=[""]).__file__).read_text()
-    # JS: "Name must be 13 characters or less"
     assert "Name must be 13 characters or less" in source
-    # JS: "Must be exactly 3 uppercase letters"
     assert "Must be exactly 3 uppercase letters" in source
-    # JS: "DPI must be between 1 and 600"
     assert "DPI must be between 1 and 600" in source
-    # JS: "Width must be 64-15360"
     assert "Width must be 64-15360" in source
-    # JS: "Height must be 64-8640"
     assert "Height must be 64-8640" in source
-    # JS: "Rate must be 1-500 Hz"
     assert "Rate must be 1-500 Hz" in source
 
 
@@ -568,7 +560,7 @@ def test_show_dp_bandwidth_warning_with_real_module() -> None:
         },
     ]
 
-    with mock.patch("edid_generator.tui._note") as mock_note, mock.patch("edid_generator.tui._log_warn") as mock_warn:
+    with mock.patch("edid_generator.tui._note") as mock_note, mock.patch("edid_generator.tui._log_warn"):
         show_dp_bandwidth_warning(selected_modes, 8)
         # _note is called once with the DP bandwidth info panel
         assert mock_note.call_count >= 1
@@ -630,7 +622,7 @@ def test_run_wizard_multi_timing_loop(monkeypatch, tmp_path) -> None:
             mock.patch("questionary.checkbox") as mock_checkbox, \
             mock.patch("questionary.confirm") as mock_confirm, \
             mock.patch("shutil.which", return_value=None), \
-            mock.patch("edid_generator.tui._console") as mock_console:
+            mock.patch("edid_generator.tui._console"):
 
         mock_text.side_effect = text_calls
         mock_select.side_effect = select_calls

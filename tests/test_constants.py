@@ -3,23 +3,21 @@
 FRL levels, chromaticity, rates, and established timings map."""
 
 from edid_generator.constants import (
-    MAX_SVD_VICS,
-    REFRESH_RATE_PRESETS,
-    ESTABLISHED_TIMINGS_MAP,
-    SRGB_CHROMATICITY,
+    AUDIO_CONFIGS,
     BT2020_CHROMATICITY,
     COLOR_DEPTH_BITS,
-    INTERFACE_BITS,
-    AUDIO_CONFIGS,
-    VIC_TABLE,
-    VIC_STANDARD_TIMINGS,
+    ESTABLISHED_TIMINGS_MAP,
     FRL_LEVELS,
-    VIC_RESOLUTION_LABELS,
+    INTERFACE_BITS,
+    MAX_SVD_VICS,
+    REFRESH_RATE_PRESETS,
+    SRGB_CHROMATICITY,
+    VIC_STANDARD_TIMINGS,
+    VIC_TABLE,
     find_matching_vics,
-    get_vic_resolutions,
     get_vic_rates_for_resolution,
+    get_vic_resolutions,
 )
-
 
 # ---------------------------------------------------------------------------
 # find_matching_vics
@@ -70,7 +68,7 @@ class TestFindMatchingVics:
         assert find_matching_vics(4096, 2160, 120) == [219]
 
     def test_math_round_rate(self):
-        """JS does Math.round(refreshRate) before matching."""
+        """Rate is rounded before matching."""
         # 30.4 → 30, should match 1080p30
         assert find_matching_vics(1920, 1080, 30.4) == [34]
         # 29.6 → 30, should match 1080p30

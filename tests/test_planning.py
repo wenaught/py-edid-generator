@@ -1,6 +1,6 @@
 """Tests for src/edid_generator/planning.py — extension planner, DTD allocation, ordering.
 
-Ports of JS lib/edid-builder.mjs L256–384:
+Tests cover:
 compute_max_tmds_mhz, compute_first_block_dtd_capacity, allocate_dtd_timings,
 reorder_all_vics_for_dtd, plan_extensions.
 
@@ -10,23 +10,20 @@ HDMI-dependent plan_extensions tests use ``pytest.importorskip`` to stay
 collection-safe if the module is absent.
 """
 
-from dataclasses import FrozenInstanceError
 
 import pytest
 
-from edid_generator.timing import compute_timing
-from edid_generator.classification import classify_modes, Classification
+from edid_generator.classification import classify_modes
 from edid_generator.planning import (
+    DtdAllocation,
+    _first_block_dtd_capacity_from_data_block_size,
     allocate_dtd_timings,
     compute_first_block_dtd_capacity,
     compute_max_tmds_mhz,
     plan_extensions,
     reorder_all_vics_for_dtd,
-    _first_block_dtd_capacity_from_data_block_size,
-    DtdAllocation,
-    ExtensionPlan,
 )
-
+from edid_generator.timing import compute_timing
 
 # ---------------------------------------------------------------------------
 # Helpers

@@ -1,4 +1,4 @@
-"""Base block builder — port of JS ``buildBaseBlock`` (edid-builder.mjs L147–250).
+"""Base block builder.
 
 Produces the 128-byte EDID base block: header, manufacturer ID, version,
 physical size, chromaticity, established/standard timings, descriptors,
@@ -11,23 +11,22 @@ import math
 from datetime import datetime
 
 from ..constants import (
+    BT2020_CHROMATICITY,
     COLOR_DEPTH_BITS,
     INTERFACE_BITS,
     SRGB_CHROMATICITY,
-    BT2020_CHROMATICITY,
 )
 from ..timing import (
     build_standard_timings,
     compute_checksum,
     compute_display_size_mm,
     compute_established_timings,
-    encode_display_name,
     encode_detailed_timing,
+    encode_display_name,
     encode_mfg_id,
     encode_range_limits,
     encode_serial_descriptor,
 )
-
 
 # VIC 1 timing parameters (640x480p@59.94Hz) for range limits calculation
 VIC1_TIMING = {
@@ -51,28 +50,23 @@ def build_base_block(
 ) -> bytes:
     """Build a 128-byte EDID base block.
 
-    Parameters
-    ----------
-    state:
+    :param state:
         Generator state dict with keys ``mfgId``, ``iface``, ``colorDepth``,
         ``dpi``, ``hdr``, ``displayName``.
-    base_block_timings:
-        Timing dicts for the base block (JS *allTimings*).
-    extension_count:
+    :param base_block_timings:
+        Timing dicts for the base block.
+    :param extension_count:
         Number of extension blocks that will follow.
-    all_original_timings:
-        The full original timings list (JS *allOriginalTimings*).
-    classification:
+    :param all_original_timings:
+        The full original timings list.
+    :param classification:
         Classification dataclass (may be ``None``).
-    max_display_id_clock_khz:
+    :param max_display_id_clock_khz:
         Maximum DisplayID clock override.
-    now:
+    :param now:
         Injected datetime for deterministic week/year (defaults to now).
-
-    Returns
-    -------
-    bytes
-        128-byte EDID base block.
+    :returns: 128-byte EDID base block.
+    :rtype: bytes
     """
     buf = bytearray(128)
 
@@ -93,13 +87,12 @@ def build_base_block(
     buf[14] = 0
     buf[15] = 0
 
-    # 4. Week/year (bytes 16-17) — JS formula port
+    # 4. Week/year (bytes 16-17)
     now = now or datetime.now()
     start = datetime(now.year, 1, 1)
     days_since = (now - start).days
-    # Python weekday(): Mon=0..Sun=6
-    # JS getDay():     Sun=0..Sat=6
-    # startOfYear.getDay() → Python start.weekday() → convert to JS
+    # getDay convention: Sun=0..Sat=6; Python weekday(): Mon=0..Sun=6.
+    # Convert start-of-year weekday to that convention.
     js_day = (start.weekday() + 1) % 7
     week_num = math.ceil((days_since + js_day + 1) / 7)
     buf[16] = min(week_num, 54)

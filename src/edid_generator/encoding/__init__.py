@@ -1,17 +1,20 @@
-"""EDID binary orchestration — port of JS ``buildEdidBinary`` (L278–441).
+"""EDID binary orchestration.
 
 Combines base-block building, mode classification, DTD allocation,
 extension planning, CEA/DisplayID block assembly, block map, and binary
 concatenation.
+
+.. py:currentmodule:: edid_generator.encoding
+
+.. autofunction:: build_edid_binary
 """
 
 from __future__ import annotations
 
 import math
-
 from dataclasses import replace
 
-from ..classification import Classification, classify_modes
+from ..classification import classify_modes
 from ..constants import MAX_DTD_CLOCK_KHZ, VIC_STANDARD_TIMINGS, find_matching_vics
 from ..planning import (
     allocate_dtd_timings,
@@ -26,23 +29,14 @@ from .base_block import build_base_block
 def build_edid_binary(state: dict, all_timings: list[dict]) -> bytes:
     """Build a complete EDID binary (base block + extensions).
 
-    Parameters
-    ----------
-    state:
+    :param state:
         Generator state dict with keys ``mfgId``, ``iface``, ``colorDepth``,
         ``dpi``, ``hdr``, ``displayName``, ``audio``.
-    all_timings:
+    :param all_timings:
         List of timing dicts (preferred first).
-
-    Returns
-    -------
-    bytes
-        Complete EDID binary.
-
-    Raises
-    ------
-    Exception
-        If no base block DTD could be determined.
+    :returns: Complete EDID binary.
+    :rtype: bytes
+    :raises ValueError: If no base block DTD could be determined.
     """
     # 1. Interface check
     is_hdmi = state["iface"] == "HDMI"
@@ -73,15 +67,14 @@ def build_edid_binary(state: dict, all_timings: list[dict]) -> bytes:
         list(classification.all_vics), dtd_matching_vic
     )
 
-    # Apply reordered all_vics to the classification (mirrors JS L306–311:
-    # "classification.allVics = [dtdMatchingVic, ...allVics.filter(v => v !== dtdMatchingVic)]").
-    # The JS mutates classification.allVics in-place; Python uses replace().
+    # Apply reordered all_vics to the classification. Python uses
+    # dataclasses.replace() since Classification is frozen.
     if dtd_matching_vic:
         classification = replace(classification, all_vics=tuple(reordered_vics))
 
     # 5. No-DTD error
     if not base_block_dtd:
-        raise Exception(
+        raise ValueError(
             f"Cannot generate EDID: preferred timing "
             f"{preferred['hActive']}x{preferred['vActive']}@{preferred['refreshRate']}Hz "
             f"exceeds DTD limit and no fallback could be computed"
@@ -107,7 +100,7 @@ def build_edid_binary(state: dict, all_timings: list[dict]) -> bytes:
     extra_timings = alloc.extra_timings
     base_block_timings = alloc.base_block_timings
 
-    # 8. Extension planning (inline to match JS L360–384)
+    # 8. Extension planning
     needs_cea = (
         is_hdmi
         or len(extra_timings) > 0

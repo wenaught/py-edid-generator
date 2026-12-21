@@ -4,9 +4,29 @@ build-backend = "hatchling.build"
 
 [project]
 name = "edid-generator"
-version = "1.0.0"
+version = "0.1.0"
+description = "Interactive command-line wizard to generate custom EDID binary files, compliant with VESA and CTA-861 standards."
+readme = "README.md"
 requires-python = ">=3.11"
 dependencies = []
+authors = [{name = "Petr Liakhavets", email = "me@wenaught.xyz"}]
+license = {text = "MIT"}
+classifiers = [
+    "Development Status :: 3 - Alpha",
+    "Intended Audience :: Developers",
+    "Intended Audience :: End Users/Desktop",
+    "Intended Audience :: System Administrators",
+    "License :: OSI Approved :: MIT License",
+    "Programming Language :: Python :: 3",
+    "Programming Language :: Python :: 3.11",
+    "Programming Language :: Python :: 3.12",
+    "Programming Language :: Python :: 3.13",
+    "Operating System :: POSIX :: Linux",
+    "Topic :: System :: Hardware",
+    "Topic :: System :: Hardware :: Hardware Drivers",
+    "Topic :: Multimedia :: Graphics",
+]
+keywords = ["edid", "display", "monitor", "ddc", "vesa", "cea-861", "hdmi", "displayport"]
 
 [project.optional-dependencies]
 test = ["pytest"]
@@ -15,6 +35,14 @@ e2e = ["pytest"]
 
 [project.scripts]
 generate-edid = "edid_generator.cli:main"
+
+[project.urls]
+# TODO: Set the repository URL once a remote is configured (e.g. GitHub/GitLab)
+# Repository = "https://github.com/wenaught/edid-generator"
+# Homepage = "https://github.com/wenaught/edid-generator"
+
+[tool.hatch.build]
+exclude = ["tests/", "fixtures/"]
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/edid_generator"]

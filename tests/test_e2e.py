@@ -1,6 +1,5 @@
-"""E2E suite: generate EDIDs with the Python port and validate with edid-decode.
+"""E2E suite: generate EDIDs and validate with edid-decode.
 
-Port of the JS suite at ../edid-generator/tests/edid.test.mjs (read-only).
 Skips entirely when ``edid-decode`` is not on PATH.
 """
 
@@ -9,11 +8,9 @@ import shutil
 
 import pytest
 
-from edid_generator.classification import classify_modes
 from tests.e2e_helpers import (
     filter_inherent_warnings,
     generate_and_decode,
-    generate_edid,
     verify_checksums,
 )
 

@@ -1,12 +1,8 @@
-"""DisplayID 2.0 extension block emitter — port of JS ``displayid.mjs``.
+"""DisplayID 2.0 extension block emitter.
 
 Implements DisplayID extension block building with:
 - Display Parameters Data Block (tag 0x21, 29-byte payload)
 - Type VII Detailed Timing Data Block (tag 0x22, 20 bytes per timing)
-
-Byte-for-byte parity with the JS ``buildDisplayIdExtensionBlock``,
-``encodeTypeVIITiming``, ``encodeCIExy``, ``encodeDisplayParamsBlock``,
-and ``detectDisplayIdAspect`` (lib/displayid.mjs).
 """
 
 from __future__ import annotations
@@ -15,29 +11,21 @@ import math
 
 from ..timing import compute_checksum
 
-
 # ---------------------------------------------------------------------------
-# detect_display_id_aspect  — JS L6–28
+# detect_display_id_aspect
 # ---------------------------------------------------------------------------
 
 
 def detect_display_id_aspect(width, height):
     """Detect the closest DisplayID 2.0 aspect ratio code for a resolution.
 
-    Matches the JS logic: starts with 16/9 as best, iterates all with
-    strict-less-than tie-breaking (first match wins ties).
+    Starts with 16/9 as best, iterates all with strict-less-than
+    tie-breaking (first match wins ties).
 
-    Parameters
-    ----------
-    width:
-        Horizontal pixel count.
-    height:
-        Vertical pixel count.
-
-    Returns
-    -------
-    int
-        Aspect ratio code (0–7).
+    :param width: Horizontal pixel count.
+    :param height: Vertical pixel count.
+    :returns: Aspect ratio code (0–7).
+    :rtype: int
     """
     ratio = width / height
     aspects = [
@@ -64,7 +52,7 @@ def detect_display_id_aspect(width, height):
 
 
 # ---------------------------------------------------------------------------
-# encode_type_vii_timing  — JS L37–85
+# encode_type_vii_timing
 # ---------------------------------------------------------------------------
 
 
@@ -75,19 +63,12 @@ def encode_type_vii_timing(timing, is_preferred):
     Pixel clock is 24-bit LE in 1 kHz units (stored as value - 1).
     Sync polarities are in bit 7 of the front porch high bytes.
 
-    Parameters
-    ----------
-    timing:
-        Dict with keys ``pixelClockKhz``, ``hActive``, ``hBlanking``,
+    :param timing: Dict with keys ``pixelClockKhz``, ``hActive``, ``hBlanking``,
         ``hSyncOffset``, ``hSyncPulse``, ``vActive``, ``vBlanking``,
         ``vSyncOffset``, ``vSyncPulse``, ``hsyncPol``, ``vsyncPol``.
-    is_preferred:
-        ``True`` if this is the preferred timing.
-
-    Returns
-    -------
-    bytes
-        20-byte encoded timing.
+    :param is_preferred: ``True`` if this is the preferred timing.
+    :returns: 20-byte encoded timing.
+    :rtype: bytes
     """
     buf = bytearray(20)
 
@@ -157,7 +138,7 @@ def encode_type_vii_timing(timing, is_preferred):
 
 
 # ---------------------------------------------------------------------------
-# encode_cie_xy  — JS L92–100
+# encode_cie_xy
 # ---------------------------------------------------------------------------
 
 
@@ -167,20 +148,13 @@ def encode_cie_xy(x, y):
     Each coordinate is a 12-bit value: actual = stored / 4096.
     Packed as: [x_low8] [x_high4 | y_high4] [y_low8]
 
-    NOTE: JS uses Math.round (half-up). Python round() is banker's rounding,
-    so we use math.floor(val + 0.5) for half-up behavior.
+    NOTE: half-up rounding via math.floor(val + 0.5) (Python round()
+    is banker's rounding).
 
-    Parameters
-    ----------
-    x:
-        X chromaticity coordinate (0–1).
-    y:
-        Y chromaticity coordinate (0–1).
-
-    Returns
-    -------
-    list[int]
-        Three-byte list [x_lo, x_hi|y_hi, y_lo].
+    :param x: X chromaticity coordinate (0–1).
+    :param y: Y chromaticity coordinate (0–1).
+    :returns: Three-byte list [x_lo, x_hi|y_hi, y_lo].
+    :rtype: list[int]
     """
     x_val = math.floor(x * 4096 + 0.5) & 0xFFF
     y_val = math.floor(y * 4096 + 0.5) & 0xFFF
@@ -192,7 +166,7 @@ def encode_cie_xy(x, y):
 
 
 # ---------------------------------------------------------------------------
-# encode_display_params_block  — JS L121–172
+# encode_display_params_block
 # ---------------------------------------------------------------------------
 
 
@@ -201,23 +175,13 @@ def encode_display_params_block(buf, offset, display_size_mm, h_pixels, v_pixels
 
     Tag 0x21, payload 29 bytes per DisplayID 2.0 spec.
 
-    Parameters
-    ----------
-    buf:
-        Bytearray (128 bytes).
-    offset:
-        Current write position.
-    display_size_mm:
-        Dict with ``hMm`` and ``vMm`` keys.
-    h_pixels:
-        Horizontal pixel count of preferred timing.
-    v_pixels:
-        Vertical pixel count of preferred timing.
-
-    Returns
-    -------
-    int
-        32 (header + payload).
+    :param buf: Bytearray (128 bytes).
+    :param offset: Current write position.
+    :param display_size_mm: Dict with ``hMm`` and ``vMm`` keys.
+    :param h_pixels: Horizontal pixel count of preferred timing.
+    :param v_pixels: Vertical pixel count of preferred timing.
+    :returns: 32 (header + payload).
+    :rtype: int
     """
     buf[offset] = 0x21  # Tag: Display Parameters
     buf[offset + 1] = 0x00  # Revision 0
@@ -280,7 +244,7 @@ def encode_display_params_block(buf, offset, display_size_mm, h_pixels, v_pixels
 
 
 # ---------------------------------------------------------------------------
-# build_display_id_extension_block  — JS L183–241
+# build_display_id_extension_block
 # ---------------------------------------------------------------------------
 
 
@@ -292,24 +256,13 @@ def build_display_id_extension_block(
     Contains Display Parameters Data Block (first only) + Type VII
     Detailed Timing Data Blocks.
 
-    Parameters
-    ----------
-    timings:
-        List of timing dicts (up to 3 per first block, 5 per subsequent).
-    preferred_timing:
-        The overall preferred timing dict (used for identity comparison).
-    display_size_mm:
-        Dict with ``hMm`` and ``vMm`` keys, or ``None``.
-    is_first:
-        ``True`` for the first DisplayID block (includes display params
-        and marks first timing as preferred).
-    extension_count:
-        Number of additional DisplayID extension blocks that follow.
-
-    Returns
-    -------
-    bytes
-        128-byte DisplayID extension block with valid checksums.
+    :param timings: List of timing dicts (up to 3 per first block, 5 per subsequent).
+    :param preferred_timing: The overall preferred timing dict (used for identity comparison).
+    :param display_size_mm: Dict with ``hMm`` and ``vMm`` keys, or ``None``.
+    :param is_first: ``True`` for the first DisplayID block (includes display params).
+    :param extension_count: Number of additional DisplayID extension blocks that follow.
+    :returns: 128-byte DisplayID extension block with valid checksums.
+    :rtype: bytes
     """
     buf = bytearray(128)
 

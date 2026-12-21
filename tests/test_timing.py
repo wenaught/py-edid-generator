@@ -3,29 +3,29 @@
 standard/established timings, range limits, descriptors."""
 
 import pytest
+
 from edid_generator.timing import (
-    compute_timing,
-    encode_mfg_id,
-    encode_detailed_timing,
-    encode_standard_timing,
     build_standard_timings,
-    compute_established_timings,
-    encode_range_limits,
-    encode_display_name,
-    encode_serial_descriptor,
-    compute_display_size_mm,
     compute_checksum,
+    compute_display_size_mm,
+    compute_established_timings,
+    compute_timing,
+    encode_detailed_timing,
+    encode_display_name,
+    encode_mfg_id,
+    encode_range_limits,
+    encode_serial_descriptor,
+    encode_standard_timing,
 )
 
-
 # ---------------------------------------------------------------------------
-# compute_timing  (port of cvt.mjs computeTiming)
+# compute_timing
 # ---------------------------------------------------------------------------
 
 class TestComputeTiming:
 
     def test_1920x1080_60_cvr_rb(self):
-        """Verified against JS: computeTiming(1920, 1080, 60)."""
+        """compute_timing(1920, 1080, 60)."""
         t = compute_timing(1920, 1080, 60)
         assert t["pixelClockKhz"] == 138500   # CORRECTED: 147050 is VIC-16 CTA clock
         assert t["hActive"] == 1920
@@ -61,7 +61,7 @@ class TestComputeTiming:
 
 
 # ---------------------------------------------------------------------------
-# encode_mfg_id  (port of timing.mjs encodeMfgId)
+# encode_mfg_id
 # ---------------------------------------------------------------------------
 
 class TestEncodeMfgId:
@@ -80,7 +80,7 @@ class TestEncodeMfgId:
 
 
 # ---------------------------------------------------------------------------
-# encode_detailed_timing  (port of timing.mjs encodeDetailedTiming)
+# encode_detailed_timing
 # ---------------------------------------------------------------------------
 
 class TestEncodeDetailedTiming:
@@ -150,7 +150,7 @@ class TestEncodeDetailedTiming:
         assert len(buf) == 18
 
     def test_clock_half_up_rounding(self):
-        """25145 kHz → 2514.5 → must round UP to 2515 (JS Math.round).
+        """25145 kHz → 2514.5 → must round UP to 2515.
         Python round() is banker's rounding (2514), so math.floor(x+0.5) is used.
         Expected bytes: 0xd3 0x09 (2515 little-endian)."""
         timing = {
@@ -175,7 +175,7 @@ class TestEncodeDetailedTiming:
 
 
 # ---------------------------------------------------------------------------
-# encode_standard_timing  (port of timing.mjs encodeStandardTiming)
+# encode_standard_timing
 # ---------------------------------------------------------------------------
 
 class TestEncodeStandardTiming:
@@ -208,7 +208,7 @@ class TestEncodeStandardTiming:
 
 
 # ---------------------------------------------------------------------------
-# build_standard_timings  (port of timing.mjs buildStandardTimings)
+# build_standard_timings
 # ---------------------------------------------------------------------------
 
 class TestBuildStandardTimings:
@@ -243,7 +243,7 @@ class TestBuildStandardTimings:
 
 
 # ---------------------------------------------------------------------------
-# compute_established_timings  (port of timing.mjs computeEstablishedTimings)
+# compute_established_timings
 # ---------------------------------------------------------------------------
 
 class TestComputeEstablishedTimings:
@@ -274,7 +274,7 @@ class TestComputeEstablishedTimings:
 
 
 # ---------------------------------------------------------------------------
-# encode_range_limits  (port of timing.mjs encodeRangeLimits)
+# encode_range_limits
 # ---------------------------------------------------------------------------
 
 class TestEncodeRangeLimits:
@@ -394,7 +394,7 @@ class TestEncodeRangeLimits:
 
 
 # ---------------------------------------------------------------------------
-# encode_display_name  (port of timing.mjs encodeDisplayName)
+# encode_display_name
 # ---------------------------------------------------------------------------
 
 class TestEncodeDisplayName:
@@ -422,7 +422,7 @@ class TestEncodeDisplayName:
         assert buf[7:18] == bytes([0x20] * 11)
 
     def test_non_ascii_replaced_with_question_mark(self):
-        """Non-ASCII chars (> 0x7F) are replaced with 0x3F ('?'), per JS parity."""
+        """Non-ASCII chars (> 0x7F) are replaced with 0x3F ('?')."""
         # Cyrillic 'Тест' — all chars > 0x7F
         buf = encode_display_name("Тест")
         for i in range(4):
@@ -451,7 +451,7 @@ class TestEncodeDisplayName:
 
 
 # ---------------------------------------------------------------------------
-# encode_serial_descriptor  (port of timing.mjs encodeSerialDescriptor)
+# encode_serial_descriptor
 # ---------------------------------------------------------------------------
 
 class TestEncodeSerialDescriptor:
@@ -492,7 +492,7 @@ class TestEncodeSerialDescriptor:
 
 
 # ---------------------------------------------------------------------------
-# compute_display_size_mm  (port of timing.mjs computeDisplaySizeMm)
+# compute_display_size_mm
 # ---------------------------------------------------------------------------
 
 class TestComputeDisplaySizeMm:
@@ -512,7 +512,7 @@ class TestComputeDisplaySizeMm:
 
 
 # ---------------------------------------------------------------------------
-# compute_checksum  (port of timing.mjs computeChecksum)
+# compute_checksum
 # ---------------------------------------------------------------------------
 
 class TestComputeChecksum:

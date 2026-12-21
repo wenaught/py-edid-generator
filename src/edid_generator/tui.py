@@ -1,15 +1,16 @@
 #!/usr/bin/env python3
 """TUI wizard — ``questionary`` + ``rich`` adapter over the mode-selection core.
 
-Port of ``generate-edid.mjs`` (L99–546).  The wizard asks the user through
-interactive prompts for display name, manufacturer ID, interface, colour
-depth, DPI, then loops for mode selection, preferred mode choice, output
-filename, and confirmation.  Finally it builds the EDID binary, writes the
-file, optionally validates with ``edid-decode``, and prints usage notes.
+The wizard asks the user through interactive prompts for display name,
+manufacturer ID, interface, colour depth, DPI, then loops for mode
+selection, preferred mode choice, output filename, and confirmation.
+Finally it builds the EDID binary, writes the file, optionally validates
+with ``edid-decode``, and prints usage notes.
 
-Public API
-----------
-run_wizard : int — exit code (0 success / cancel, 1 nothing to generate).
+.. py:currentmodule:: edid_generator.tui
+
+.. autofunction:: run_wizard
+.. autofunction:: main
 """
 
 from __future__ import annotations
@@ -54,7 +55,7 @@ _console = Console()
 
 
 def _banner(title: str) -> None:
-    """Print an intro banner (mirrors ``p.intro``)."""
+    """Print an intro banner."""
     _console.print(
         Panel(
             title,
@@ -66,7 +67,7 @@ def _banner(title: str) -> None:
 
 
 def _outro(msg: str) -> None:
-    """Print an outro panel (mirrors ``p.outro``)."""
+    """Print an outro panel."""
     _console.print(
         Panel(
             msg,
@@ -78,7 +79,7 @@ def _outro(msg: str) -> None:
 
 
 def _note(msg: str, title: str = "") -> None:
-    """Print a note panel (mirrors ``p.note``)."""
+    """Print a note panel."""
     _console.print(
         Panel(
             msg,
@@ -122,19 +123,21 @@ def _handle_cancel(value: Any, *, default: Any = None) -> Any:
 
 
 # ---------------------------------------------------------------------------
-# DP bandwidth warning  — port of showDpBandwidthWarning (L27–83)
+# DP bandwidth warning
 #
-# The actual analysis logic lives in dp_bandwidth.py (Task 12).  We import
-# lazily inside the function so T11 works before that module exists.
+# The actual analysis logic lives in dp_bandwidth.py.  We import lazily
+# inside the function.
 # ---------------------------------------------------------------------------
 
 
 def show_dp_bandwidth_warning(selected_modes: list[dict], color_depth: int) -> None:
     """Show DP bandwidth requirements for the selected modes.
 
-    Ports ``showDpBandwidthWarning`` from the JS wizard verbatim.  The
-    underlying ``analyze_dp_modes`` function lives in ``dp_bandwidth.py``
-    (Task 12) and is imported lazily.
+    The underlying ``analyze_dp_modes`` function lives in
+    ``dp_bandwidth.py`` and is imported lazily.
+
+    :param selected_modes: List of selected mode dicts.
+    :param color_depth: Bits per component.
     """
     from edid_generator.constants import VIC_TABLE, find_matching_vics
 
@@ -159,7 +162,7 @@ def show_dp_bandwidth_warning(selected_modes: list[dict], color_depth: int) -> N
                 }
             )
 
-    # Lazy import of analyze_dp_modes from dp_bandwidth (Task 12)
+    # Lazy import of analyze_dp_modes from dp_bandwidth
     try:
         from edid_generator.dp_bandwidth import analyze_dp_modes
 
@@ -167,7 +170,7 @@ def show_dp_bandwidth_warning(selected_modes: list[dict], color_depth: int) -> N
         results = result["results"]
         worst_case = result["worstCase"]
     except ImportError:
-        # dp_bandwidth.py does not exist yet (T12); skip warning gracefully
+        # dp_bandwidth not available; skip warning gracefully
         return
 
     if not worst_case:
@@ -248,7 +251,7 @@ def show_dp_bandwidth_warning(selected_modes: list[dict], color_depth: int) -> N
 
 
 def run_wizard() -> int:
-    """Run the EDID generator wizard (port of JS ``main``).
+    """Run the EDID generator wizard.
 
     Returns
     -------
@@ -256,7 +259,7 @@ def run_wizard() -> int:
         Exit code: 0 on success / cancel, 1 when nothing to generate.
     """
     from edid_generator.classification import classify_modes
-    from edid_generator.constants import AUDIO_CONFIGS, MAX_SVD_VICS, FRL_LEVELS
+    from edid_generator.constants import AUDIO_CONFIGS, FRL_LEVELS, MAX_SVD_VICS
     from edid_generator.encoding import build_edid_binary
     from edid_generator.mode_selection import ModeSelectionSession
 
@@ -573,7 +576,6 @@ def run_wizard() -> int:
             for rate in (60, 50, 48, 30, 24):
                 fb = compute_timing(t["hActive"], t["vActive"], rate)
                 if fb["pixelClockKhz"] <= 655350:
-                    fb = fb
                     break
             else:
                 fb = None
@@ -691,6 +693,7 @@ def run_wizard() -> int:
                     capture_output=True,
                     text=True,
                     timeout=30,
+                    check=False,
                 )
                 output = result.stdout + result.stderr
 
@@ -707,7 +710,7 @@ def run_wizard() -> int:
                         _log_warn("\n".join(fail_lines))
                 else:
                     _console.print("[green]Validation passed[/green]")
-            except Exception:
+            except (subprocess.SubprocessError, OSError):
                 _console.print("[yellow]Validation failed to run[/yellow]")
 
     # ---- Usage note ----------------------------------------------------

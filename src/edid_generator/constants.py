@@ -1,7 +1,19 @@
-"""Constants ported verbatim from JS lib/constants.mjs.
+"""Constants.
 
 VIC registry, audio configs, FRL levels, chromaticity, rates, and
-established timings map — byte-for-byte parity with the JS generator.
+established timings map.
+
+.. data:: MAX_SVD_VICS
+
+    Maximum number of Short Video Descriptors (SVDs) per CEA extension block.
+
+.. data:: MAX_DTD_CLOCK_KHZ
+
+    Maximum pixel clock representable by a DTD (uint16 in 10 kHz units).
+
+.. data:: REFRESH_RATE_PRESETS
+
+    List of standard refresh rate presets in Hz.
 """
 
 # ---------------------------------------------------------------------------
@@ -203,7 +215,7 @@ VIC_STANDARD_TIMINGS = {
 }
 
 # ---------------------------------------------------------------------------
-# Resolution labels (from JS VIC_RESOLUTION_LABELS)
+# Resolution labels
 # ---------------------------------------------------------------------------
 
 VIC_RESOLUTION_LABELS = {
@@ -226,7 +238,13 @@ VIC_RESOLUTION_LABELS = {
 def find_matching_vics(width, height, refresh_rate):
     """Find all VIC numbers matching a resolution and refresh rate.
 
-    Mirrors JS: Math.round(refreshRate), then exact width/height/rate match.
+    Rounds the rate, then matches exact width/height/rate.
+
+    :param width: Horizontal active pixels.
+    :param height: Vertical active lines.
+    :param refresh_rate: Refresh rate in Hz.
+    :returns: List of matching VIC numbers.
+    :rtype: list[int]
     """
     rate = round(refresh_rate)
     vics = []
