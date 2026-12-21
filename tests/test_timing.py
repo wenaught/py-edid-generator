@@ -421,6 +421,34 @@ class TestEncodeDisplayName:
         assert buf[6] == 0x0A
         assert buf[7:18] == bytes([0x20] * 11)
 
+    def test_non_ascii_replaced_with_question_mark(self):
+        """Non-ASCII chars (> 0x7F) are replaced with 0x3F ('?'), per JS parity."""
+        # Cyrillic 'Тест' — all chars > 0x7F
+        buf = encode_display_name("Тест")
+        for i in range(4):
+            assert buf[5 + i] == 0x3F, f"Byte {5+i} should be 0x3F, got {buf[5+i]}"
+        # Terminator at position 9
+        assert buf[9] == 0x0A
+        # Padding
+        assert buf[10:18] == bytes([0x20] * 8)
+
+    def test_mixed_ascii_non_ascii(self):
+        """Mixed ASCII + non-ASCII: ASCII passes through, non-ASCII becomes '?'."""
+        buf = encode_display_name("A\u0410B")  # 'A' + Cyrillic 'A' + 'B'
+        assert buf[5] == ord("A")              # ASCII passes through
+        assert buf[6] == 0x3F                  # non-ASCII → '?'
+        assert buf[7] == ord("B")              # ASCII passes through
+        assert buf[8] == 0x0A                  # terminator
+
+    def test_max_7f_boundary(self):
+        """Char 0x7F (DEL) is allowed; 0x80 is replaced."""
+        buf_del = encode_display_name("\x7f")
+        assert buf_del[5] == 0x7F
+        assert buf_del[6] == 0x0A
+        buf_del_plus = encode_display_name("\x80")
+        assert buf_del_plus[5] == 0x3F
+        assert buf_del_plus[6] == 0x0A
+
 
 # ---------------------------------------------------------------------------
 # encode_serial_descriptor  (port of timing.mjs encodeSerialDescriptor)
@@ -445,6 +473,22 @@ class TestEncodeSerialDescriptor:
     def test_long_serial_truncated(self):
         buf = encode_serial_descriptor("A" * 20)
         assert buf[5:18] == (b"A" * 13)
+
+    def test_non_ascii_replaced_with_question_mark(self):
+        """Non-ASCII serial numbers: chars > 0x7F replaced with 0x3F ('?')."""
+        buf = encode_serial_descriptor("\u0410\u0411\u0412")  # Cyrillic
+        for i in range(3):
+            assert buf[5 + i] == 0x3F, f"Byte {5+i} should be 0x3F, got {buf[5+i]}"
+        assert buf[8] == 0x0A
+        assert buf[9:18] == bytes([0x20] * 9)
+
+    def test_mixed_ascii_non_ascii_serial(self):
+        """Mixed ASCII + non-ASCII serial."""
+        buf = encode_serial_descriptor("SN\u0410")
+        assert buf[5] == ord("S")
+        assert buf[6] == ord("N")
+        assert buf[7] == 0x3F
+        assert buf[8] == 0x0A
 
 
 # ---------------------------------------------------------------------------

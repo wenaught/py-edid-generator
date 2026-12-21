@@ -82,6 +82,12 @@ def test_compute_max_tmds_mhz_empty_guard():
     assert result == 40.0
 
 
+def test_compute_max_tmds_mhz_classification_none_guard():
+    """classification is None guard path: returns 10.0 (maxPixelClockKhz=0 → ceil(0/10000)=0 → (0+1)*10=10 × 8/8=10.0)."""
+    result = compute_max_tmds_mhz([], 8, None)
+    assert result == 10.0
+
+
 def test_compute_max_tmds_mhz_combined_cvt_vs_vic():
     """When max VIC clock > max CVT clock, the VIC clock wins."""
     # 3440x1440@60 has CVT clock 319750, no VIC

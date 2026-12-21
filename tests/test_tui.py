@@ -542,6 +542,44 @@ def test_show_dp_bandwidth_warning_no_dp_bandwidth_module() -> None:
         show_dp_bandwidth_warning(selected_modes, 8)
 
 
+def test_show_dp_bandwidth_warning_with_real_module() -> None:
+    """show_dp_bandwidth_warning with the real dp_bandwidth module and real mode data.
+
+    This test exercises the actual analyze_dp_modes call (not mocked out of
+    sys.modules) and verifies that the function renders expected output without
+    crashing. This test would have caught the tuple-unpacking bug (C1).
+    """
+    from edid_generator.tui import show_dp_bandwidth_warning
+
+    selected_modes = [
+        {
+            "width": 1920,
+            "height": 1080,
+            "rates": [
+                {"rate": 60, "timing": {"pixelClockKhz": 148500}},
+            ],
+        },
+        {
+            "width": 2560,
+            "height": 1440,
+            "rates": [
+                {"rate": 60, "timing": {"pixelClockKhz": 241500}},
+            ],
+        },
+    ]
+
+    with mock.patch("edid_generator.tui._note") as mock_note, mock.patch("edid_generator.tui._log_warn") as mock_warn:
+        show_dp_bandwidth_warning(selected_modes, 8)
+        # _note is called once with the DP bandwidth info panel
+        assert mock_note.call_count >= 1
+        # Get the first arg of the first _note call
+        first_call_args = mock_note.call_args_list[0][0]
+        combined = " ".join(str(a) for a in first_call_args)
+        # Should contain mode strings
+        assert "1920x1080" in combined
+        assert "2560x1440" in combined
+
+
 # ---------------------------------------------------------------------------
 # test_wizard_cancel_exception
 # ---------------------------------------------------------------------------
