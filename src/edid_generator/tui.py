@@ -24,7 +24,15 @@ from typing import Any
 
 from rich.console import Console
 from rich.panel import Panel
-from rich.prompt import Confirm, IntPrompt, Prompt
+from rich.prompt import Confirm, Prompt
+
+try:
+    import questionary
+    from questionary import Choice as _QuestionaryChoice
+
+    _HAS_QUESTIONARY = True
+except ImportError:
+    _HAS_QUESTIONARY = False
 
 # ---------------------------------------------------------------------------
 # Exit codes
@@ -252,13 +260,27 @@ def _prompt_select(prompt: str, choices: list[tuple[Any, str]], default: Any = N
 
     *choices* is a list of ``(value, label)`` tuples.
 
+    When a TTY is available and questionary is installed, uses arrow-key
+    controlled questionary.select.  Otherwise falls back to a numbered
+    rich.prompt list.
+
     :param prompt: Prompt message shown to the user.
     :param choices: List of ``(value, label)`` option tuples.
     :param default: Default value returned if user presses Enter.
     :returns: The selected value.
     :raises WizardCancel: If the user cancels.
     """
-    # Build numbered choice display
+    if _HAS_QUESTIONARY and sys.stdin.isatty():
+        q_choices = [
+            _QuestionaryChoice(title=label, value=value, checked=(value == default))
+            for value, label in choices
+        ]
+        result = questionary.select(
+            prompt, choices=q_choices, default=str(default) if default is not None else None
+        ).ask()
+        return _handle_cancel(result)
+
+    # Fallback: numbered rich.prompt list
     lines: list[str] = []
     value_by_number: dict[int, Any] = {}
     default_number: int | None = None
@@ -270,10 +292,10 @@ def _prompt_select(prompt: str, choices: list[tuple[Any, str]], default: Any = N
             default_number = i
 
     choice_text = "\n".join(lines)
-    if default is not None:
-        choice_text += f"\n  Enter number (default {default_number}): "
+    if default_number is not None:
+        choice_text += f"\n  Enter number (default {default_number})"
     else:
-        choice_text += "\n  Enter number: "
+        choice_text += "\n  Enter number"
 
     response = _handle_cancel(
         Prompt.ask(prompt + "\n" + choice_text, console=_console)
@@ -299,12 +321,26 @@ def _prompt_multi_select(
 
     *choices* is a list of ``(value, label)`` tuples.
 
+    When a TTY is available and questionary is installed, uses arrow-key
+    controlled questionary.checkbox.  Otherwise falls back to a numbered
+    rich.prompt list.
+
     :param prompt: Prompt message shown to the user.
     :param choices: List of ``(value, label)`` option tuples.
     :param defaults: List of default values pre-selected.
     :returns: List of selected values.
     :raises WizardCancel: If the user cancels.
     """
+    if _HAS_QUESTIONARY and sys.stdin.isatty():
+        default_set = set(defaults or [])
+        q_choices = [
+            _QuestionaryChoice(title=label, value=value, checked=(value in default_set))
+            for value, label in choices
+        ]
+        result = questionary.checkbox(prompt, choices=q_choices).ask()
+        return _handle_cancel(result)
+
+    # Fallback: numbered rich.prompt list
     default_set = set(defaults or [])
     lines: list[str] = []
     value_by_number: dict[int, Any] = {}
@@ -314,7 +350,7 @@ def _prompt_multi_select(
         value_by_number[i] = value
 
     choice_text = "\n".join(lines)
-    choice_text += "\n  Enter numbers separated by spaces (e.g. 1 3): "
+    choice_text += "\n  Enter numbers separated by spaces (e.g. 1 3)"
 
     response = _handle_cancel(
         Prompt.ask(prompt + "\n" + choice_text, console=_console)
@@ -335,6 +371,55 @@ def _prompt_multi_select(
             return _prompt_multi_select(prompt, choices, defaults)
         selected.append(value_by_number[idx])
     return selected
+
+
+def _prompt_text(
+    prompt: str,
+    default: str | None = None,
+    validate: callable | None = None,
+) -> str:
+    """Prompt the user for text input.
+
+    When a TTY is available and questionary is installed, uses
+    questionary.text.  Otherwise falls back to rich.prompt.
+
+    :param prompt: Prompt message shown to the user.
+    :param default: Default value returned if user presses Enter.
+    :param validate: Optional callable returning None if valid, error string otherwise.
+    :returns: The entered text.
+    :raises WizardCancel: If the user cancels.
+    """
+    if _HAS_QUESTIONARY and sys.stdin.isatty():
+        result = questionary.text(prompt, default=default or "").ask()
+        return _handle_cancel(result)
+
+    response = _handle_cancel(
+        Prompt.ask(prompt, default=default or "", console=_console)
+    )
+    if validate is not None:
+        error = validate(response)
+        if error is not None:
+            _log_error(error)
+            return _prompt_text(prompt, default, validate)
+    return response
+
+
+def _prompt_confirm(prompt: str, default: bool = False) -> bool:
+    """Prompt the user for a yes/no confirmation.
+
+    When a TTY is available and questionary is installed, uses
+    questionary.confirm.  Otherwise falls back to rich.prompt.
+
+    :param prompt: Prompt message shown to the user.
+    :param default: Default value if user presses Enter.
+    :returns: True if confirmed, False otherwise.
+    :raises WizardCancel: If the user cancels.
+    """
+    if _HAS_QUESTIONARY and sys.stdin.isatty():
+        result = questionary.confirm(prompt, default=default).ask()
+        return _handle_cancel(result)
+
+    return Confirm.ask(prompt, default=default, console=_console)
 
 
 # ---------------------------------------------------------------------------
@@ -360,24 +445,18 @@ def run_wizard() -> int:
     has_edid_decode = shutil.which("edid-decode") is not None
 
     # ---- Display name --------------------------------------------------
-    display_name = _handle_cancel(
-        Prompt.ask(
-            "Display name (max 13 chars)",
-            default="Custom",
-            console=_console,
-        )
+    display_name = _prompt_text(
+        "Display name (max 13 chars)",
+        default="Custom",
     )
     if display_name and len(display_name) > 13:
         _log_error("Name must be 13 characters or less")
         display_name = "Custom"
 
     # ---- Manufacturer ID -----------------------------------------------
-    mfg_id = _handle_cancel(
-        Prompt.ask(
-            "Manufacturer ID (3 uppercase letters)",
-            default="LNX",
-            console=_console,
-        )
+    mfg_id = _prompt_text(
+        "Manufacturer ID (3 uppercase letters)",
+        default="LNX",
     )
     if mfg_id and not re.fullmatch(r"[A-Z]{3}", mfg_id):
         _log_error("Must be exactly 3 uppercase letters")
@@ -405,7 +484,7 @@ def run_wizard() -> int:
     # ---- HDR (only for 10bpc+) -----------------------------------------
     hdr = False
     if color_depth >= 10:
-        hdr = Confirm.ask("Enable HDR10 support?", default=False, console=_console)
+        hdr = _prompt_confirm("Enable HDR10 support?", default=False)
 
     # ---- Audio (HDMI only) ---------------------------------------------
     audio: dict | None = None
@@ -424,14 +503,12 @@ def run_wizard() -> int:
             audio = AUDIO_CONFIGS.get(audio_choice)
 
     # ---- DPI -----------------------------------------------------------
-    dpi = IntPrompt.ask(
+    dpi_str = _prompt_text(
         "DPI (dots per inch)",
-        default=96,
-        console=_console,
+        default="96",
+        validate=lambda v: None if v and 1 <= int(v) <= 600 else "DPI must be between 1 and 600",
     )
-    if dpi < 1 or dpi > 600:
-        _log_error("DPI must be between 1 and 600")
-        dpi = 96
+    dpi = int(dpi_str)
 
     # ---- Mode selection loop -------------------------------------------
     session = ModeSelectionSession()
@@ -464,22 +541,18 @@ def run_wizard() -> int:
 
         # Custom or preset resolution
         if res_choice == "custom":
-            width = IntPrompt.ask(
+            width_str = _prompt_text(
                 "Horizontal resolution (pixels)",
-                default=1920,
-                console=_console,
+                default="1920",
+                validate=lambda v: None if v and 64 <= int(v) <= 15360 else "Width must be 64-15360",
             )
-            if width < 64 or width > 15360:
-                _log_error("Width must be 64-15360")
-                continue
-            height = IntPrompt.ask(
+            width = int(width_str)
+            height_str = _prompt_text(
                 "Vertical resolution (pixels)",
-                default=1080,
-                console=_console,
+                default="1080",
+                validate=lambda v: None if v and 64 <= int(v) <= 8640 else "Height must be 64-8640",
             )
-            if height < 64 or height > 8640:
-                _log_error("Height must be 64-8640")
-                continue
+            height = int(height_str)
         else:
             w, h = res_choice.split("x")
             w, h = int(w), int(h)
@@ -512,18 +585,12 @@ def run_wizard() -> int:
         rates: list[int | float] = []
         for rc in rate_selected:
             if rc == "custom":
-                custom_rate_str = _handle_cancel(
-                    Prompt.ask(
-                        "Custom refresh rate (Hz)",
-                        default="60",
-                        console=_console,
-                    )
+                custom_rate_str = _prompt_text(
+                    "Custom refresh rate (Hz)",
+                    default="60",
+                    validate=lambda v: None if v and 1 <= float(v) <= 500 else "Rate must be 1-500 Hz",
                 )
-                try:
-                    rates.append(float(custom_rate_str))
-                except ValueError:
-                    _log_error("Rate must be 1-500 Hz")
-                    continue
+                rates.append(float(custom_rate_str))
             else:
                 rates.append(rc)
 
@@ -720,18 +787,13 @@ def run_wizard() -> int:
 
     # ---- Output filename -----------------------------------------------
     default_filename = f"{preferred['hActive']}x{preferred['vActive']}.bin"
-    output_file = _handle_cancel(
-        Prompt.ask(
-            "Output filename",
-            default=default_filename,
-            console=_console,
-        )
+    output_file = _prompt_text(
+        "Output filename",
+        default=default_filename,
     )
 
     # ---- Confirm -------------------------------------------------------
-    confirmed = _handle_cancel(
-        Confirm.ask(f"Generate EDID and write to {output_file}?", console=_console)
-    )
+    confirmed = _prompt_confirm(f"Generate EDID and write to {output_file}?")
     if not confirmed:
         _console.print("[red]Cancelled.[/red]")
         return EXIT_SUCCESS

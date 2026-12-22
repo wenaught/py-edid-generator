@@ -23,13 +23,6 @@ def _mock_prompt_ask(value: str) -> mock.MagicMock:
     return m
 
 
-def _mock_int_prompt_ask(value: int) -> mock.MagicMock:
-    """Return a mock rich.prompt.IntPrompt.ask() that returns *value*."""
-    m = mock.MagicMock()
-    m.return_value = value
-    return m
-
-
 def _mock_confirm(value: bool) -> mock.MagicMock:
     """Return a mock rich.prompt.Confirm.ask() that returns *value*."""
     m = mock.MagicMock()
@@ -78,17 +71,12 @@ def test_run_wizard_full_path(monkeypatch, tmp_path) -> None:
     # filenames to the CWD, so chdir to an isolated temp dir.
     monkeypatch.chdir(tmp_path)
 
-    # Build patches dict in order of wizard questions
+    # Prompt.ask calls in order: display name, mfg id, DPI, output filename
     prompt_calls: list[str] = [
         "Custom",              # display name
         "LNX",                 # mfg id
+        "96",                  # DPI
         "1920x1080.bin",      # output filename
-    ]
-
-    int_prompt_calls: list[int] = [
-        96,                   # DPI
-        2560,                 # width
-        1440,                 # height
     ]
 
     select_calls = [
@@ -105,12 +93,10 @@ def test_run_wizard_full_path(monkeypatch, tmp_path) -> None:
     ]
 
     confirm_calls = [
-        True,                 # HDR (not shown for 8 bpc, so skipped)
         True,                 # confirm generation
     ]
 
     with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
-            mock.patch("rich.prompt.IntPrompt.ask") as mock_int_prompt, \
             mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
             mock.patch("edid_generator.tui._prompt_select") as mock_select, \
             mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
@@ -121,7 +107,6 @@ def test_run_wizard_full_path(monkeypatch, tmp_path) -> None:
             ) as mock_build:
 
         mock_prompt.side_effect = prompt_calls
-        mock_int_prompt.side_effect = int_prompt_calls
         mock_confirm.side_effect = confirm_calls
         mock_select.side_effect = select_calls
         mock_multi_select.side_effect = multi_select_calls
@@ -178,7 +163,6 @@ def test_run_wizard_cancel_path() -> None:
     from edid_generator.tui import main
 
     with mock.patch("rich.prompt.Prompt.ask", return_value=None), \
-            mock.patch("rich.prompt.IntPrompt.ask", return_value=96), \
             mock.patch("rich.prompt.Confirm.ask", return_value=False), \
             mock.patch("edid_generator.tui._prompt_select", return_value=None), \
             mock.patch("edid_generator.tui._prompt_multi_select", return_value=[]), \
@@ -202,6 +186,7 @@ def test_run_wizard_cancel_at_confirm() -> None:
     prompt_calls = [
         "Custom",           # display name
         "LNX",              # mfg id
+        "96",               # DPI
         "output.bin",       # output filename
     ]
     select_calls = [
@@ -216,7 +201,6 @@ def test_run_wizard_cancel_at_confirm() -> None:
     confirm_calls = [False]  # cancel at confirm
 
     with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
-            mock.patch("rich.prompt.IntPrompt.ask", return_value=96), \
             mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
             mock.patch("edid_generator.tui._prompt_select") as mock_select, \
             mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
@@ -239,16 +223,15 @@ def test_run_wizard_custom_resolution(monkeypatch, tmp_path) -> None:
     # Isolate CWD so the wizard's output file never lands in the repo tree.
     monkeypatch.chdir(tmp_path)
 
+    # Prompt.ask calls in order: display name, mfg id, DPI, width, height, custom rate, output filename
     prompt_calls = [
         "Custom",           # 0: display name
         "LNX",              # 1: mfg id
-        "144",              # 2: custom rate
-        "custom.bin",       # 3: output filename
-    ]
-    int_prompt_calls = [
-        96,                 # DPI
-        2560,               # width
-        1440,               # height
+        "96",               # 2: DPI
+        "2560",             # 3: width
+        "1440",             # 4: height
+        "144",              # 5: custom rate
+        "custom.bin",       # 6: output filename
     ]
     select_calls = [
         "HDMI",             # 0: interface
@@ -262,7 +245,6 @@ def test_run_wizard_custom_resolution(monkeypatch, tmp_path) -> None:
     confirm_calls = [True]
 
     with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
-            mock.patch("rich.prompt.IntPrompt.ask") as mock_int_prompt, \
             mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
             mock.patch("edid_generator.tui._prompt_select") as mock_select, \
             mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
@@ -270,7 +252,6 @@ def test_run_wizard_custom_resolution(monkeypatch, tmp_path) -> None:
             mock.patch("edid_generator.tui._console"):
 
         mock_prompt.side_effect = prompt_calls
-        mock_int_prompt.side_effect = int_prompt_calls
         mock_confirm.side_effect = confirm_calls
         mock_select.side_effect = select_calls
         mock_multi_select.side_effect = multi_select_calls
@@ -292,7 +273,6 @@ def test_run_wizard_no_hdr_prompt(monkeypatch, tmp_path) -> None:
     monkeypatch.chdir(tmp_path)
 
     with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
-            mock.patch("rich.prompt.IntPrompt.ask", return_value=96), \
             mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
             mock.patch("edid_generator.tui._prompt_select") as mock_select, \
             mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
@@ -302,6 +282,7 @@ def test_run_wizard_no_hdr_prompt(monkeypatch, tmp_path) -> None:
         prompt_calls = [
             "Custom",
             "LNX",
+            "96",
             "output.bin",
         ]
         select_calls = [
@@ -336,7 +317,6 @@ def test_run_wizard_audio_prompt(monkeypatch, tmp_path) -> None:
     monkeypatch.chdir(tmp_path)
 
     with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
-            mock.patch("rich.prompt.IntPrompt.ask", return_value=96), \
             mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
             mock.patch("edid_generator.tui._prompt_select") as mock_select, \
             mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
@@ -346,6 +326,7 @@ def test_run_wizard_audio_prompt(monkeypatch, tmp_path) -> None:
         prompt_calls = [
             "Custom",
             "LNX",
+            "96",
             "output.bin",
         ]
         select_calls = [
@@ -593,10 +574,8 @@ def test_run_wizard_multi_timing_loop(monkeypatch, tmp_path) -> None:
     prompt_calls = [
         "Custom",
         "LNX",
+        "96",
         "output.bin",
-    ]
-    int_prompt_calls = [
-        96,
     ]
     # First select returns resolution, second returns done
     # Third select (preferred): first call returns invalid (e.g., 0 → fails),
@@ -613,7 +592,6 @@ def test_run_wizard_multi_timing_loop(monkeypatch, tmp_path) -> None:
     confirm_calls = [True]
 
     with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
-            mock.patch("rich.prompt.IntPrompt.ask") as mock_int_prompt, \
             mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
             mock.patch("edid_generator.tui._prompt_select") as mock_select, \
             mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
@@ -621,7 +599,6 @@ def test_run_wizard_multi_timing_loop(monkeypatch, tmp_path) -> None:
             mock.patch("edid_generator.tui._console"):
 
         mock_prompt.side_effect = prompt_calls
-        mock_int_prompt.side_effect = int_prompt_calls
         mock_confirm.side_effect = confirm_calls
         mock_select.side_effect = select_calls
         mock_multi_select.side_effect = multi_select_calls
