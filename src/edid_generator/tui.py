@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""TUI wizard — ``questionary`` + ``rich`` adapter over the mode-selection core.
+"""TUI wizard — ``rich.prompt`` adapter over the mode-selection core.
 
 The wizard asks the user through interactive prompts for display name,
 manufacturer ID, interface, colour depth, DPI, then loops for mode
@@ -22,10 +22,9 @@ import sys
 from pathlib import Path
 from typing import Any
 
-import questionary
-from questionary import Choice
 from rich.console import Console
 from rich.panel import Panel
+from rich.prompt import Confirm, IntPrompt, Prompt
 
 # ---------------------------------------------------------------------------
 # Exit codes
@@ -111,10 +110,9 @@ def _log_success(msg: str) -> None:
 
 
 def _handle_cancel(value: Any, *, default: Any = None) -> Any:
-    """Handle questionary cancel → raise WizardCancel.
+    """Handle cancel → raise WizardCancel.
 
-    questionary returns ``None`` on explicit cancel and raises
-    ``KeyboardInterrupt`` / ``EOFError`` when stdin is not a TTY.
+    rich.prompt returns ``None`` on Ctrl+C / EOF.
     """
     if value is None:
         raise WizardCancel()
@@ -245,6 +243,101 @@ def show_dp_bandwidth_warning(selected_modes: list[dict], color_depth: int) -> N
 
 
 # ---------------------------------------------------------------------------
+# Helper: prompt for selecting from options
+# ---------------------------------------------------------------------------
+
+
+def _prompt_select(prompt: str, choices: list[tuple[Any, str]], default: Any = None) -> Any:
+    """Prompt the user to select one option from *choices*.
+
+    *choices* is a list of ``(value, label)`` tuples.
+
+    :param prompt: Prompt message shown to the user.
+    :param choices: List of ``(value, label)`` option tuples.
+    :param default: Default value returned if user presses Enter.
+    :returns: The selected value.
+    :raises WizardCancel: If the user cancels.
+    """
+    # Build numbered choice display
+    lines: list[str] = []
+    value_by_number: dict[int, Any] = {}
+    default_number: int | None = None
+    for i, (value, label) in enumerate(choices, start=1):
+        marker = " (default)" if default is not None and value == default else ""
+        lines.append(f"  {i}. {label}{marker}")
+        value_by_number[i] = value
+        if default is not None and value == default:
+            default_number = i
+
+    choice_text = "\n".join(lines)
+    if default is not None:
+        choice_text += f"\n  Enter number (default {default_number}): "
+    else:
+        choice_text += "\n  Enter number: "
+
+    response = _handle_cancel(
+        Prompt.ask(prompt + "\n" + choice_text, console=_console)
+    )
+    response = response.strip()
+    if not response and default_number is not None:
+        return value_by_number[default_number]
+    try:
+        idx = int(response)
+    except ValueError:
+        _log_error("Please enter a valid number.")
+        return _prompt_select(prompt, choices, default)
+    if idx not in value_by_number:
+        _log_error("Invalid choice.")
+        return _prompt_select(prompt, choices, default)
+    return value_by_number[idx]
+
+
+def _prompt_multi_select(
+    prompt: str, choices: list[tuple[Any, str]], defaults: list[Any] | None = None
+) -> list[Any]:
+    """Prompt the user to select multiple options from *choices*.
+
+    *choices* is a list of ``(value, label)`` tuples.
+
+    :param prompt: Prompt message shown to the user.
+    :param choices: List of ``(value, label)`` option tuples.
+    :param defaults: List of default values pre-selected.
+    :returns: List of selected values.
+    :raises WizardCancel: If the user cancels.
+    """
+    default_set = set(defaults or [])
+    lines: list[str] = []
+    value_by_number: dict[int, Any] = {}
+    for i, (value, label) in enumerate(choices, start=1):
+        marker = " [*]" if value in default_set else " [ ]"
+        lines.append(f"  {i}. {label}{marker}")
+        value_by_number[i] = value
+
+    choice_text = "\n".join(lines)
+    choice_text += "\n  Enter numbers separated by spaces (e.g. 1 3): "
+
+    response = _handle_cancel(
+        Prompt.ask(prompt + "\n" + choice_text, console=_console)
+    )
+    response = response.strip()
+    if not response:
+        return list(default_set) if defaults else []
+
+    selected: list[Any] = []
+    for token in response.split():
+        try:
+            idx = int(token)
+        except ValueError:
+            _log_error(f"Invalid choice: {token!r}")
+            return _prompt_multi_select(prompt, choices, defaults)
+        if idx not in value_by_number:
+            _log_error(f"Invalid choice: {idx}")
+            return _prompt_multi_select(prompt, choices, defaults)
+        selected.append(value_by_number[idx])
+    return selected
+
+
+# ---------------------------------------------------------------------------
 # Main wizard
 # ---------------------------------------------------------------------------
 
@@ -268,96 +361,77 @@ def run_wizard() -> int:
 
     # ---- Display name --------------------------------------------------
     display_name = _handle_cancel(
-        questionary.text(
+        Prompt.ask(
             "Display name (max 13 chars)",
-            placeholder="Custom",
             default="Custom",
-            validate=lambda v: (
-                None if not v or len(v) <= 13
-                else "Name must be 13 characters or less"
-            ),
-        ).ask()
+            console=_console,
+        )
     )
+    if display_name and len(display_name) > 13:
+        _log_error("Name must be 13 characters or less")
+        display_name = "Custom"
 
     # ---- Manufacturer ID -----------------------------------------------
     mfg_id = _handle_cancel(
-        questionary.text(
+        Prompt.ask(
             "Manufacturer ID (3 uppercase letters)",
-            placeholder="LNX",
             default="LNX",
-            validate=lambda v: (
-                None if not v or re.fullmatch(r"[A-Z]{3}", v)
-                else "Must be exactly 3 uppercase letters"
-            ),
-        ).ask()
+            console=_console,
+        )
     )
+    if mfg_id and not re.fullmatch(r"[A-Z]{3}", mfg_id):
+        _log_error("Must be exactly 3 uppercase letters")
+        mfg_id = "LNX"
 
     # ---- Interface -----------------------------------------------------
-    iface = _handle_cancel(
-        questionary.select(
-            "Display interface",
-            choices=[
-                Choice("HDMI", "HDMI"),
-                Choice("DisplayPort", "DisplayPort"),
-            ],
-        ).ask()
+    iface = _prompt_select(
+        "Display interface",
+        [("HDMI", "HDMI"), ("DisplayPort", "DisplayPort")],
+        default="HDMI",
     )
 
     # ---- Color depth ---------------------------------------------------
-    color_depth = _handle_cancel(
-        questionary.select(
-            "Color bit depth",
-            choices=[
-                Choice(8, "8 bpc (default)"),
-                Choice(6, "6 bpc"),
-                Choice(10, "10 bpc"),
-                Choice(12, "12 bpc"),
-            ],
-        ).ask()
+    color_depth = _prompt_select(
+        "Color bit depth",
+        [
+            (8, "8 bpc (default)"),
+            (6, "6 bpc"),
+            (10, "10 bpc"),
+            (12, "12 bpc"),
+        ],
+        default=8,
     )
 
     # ---- HDR (only for 10bpc+) -----------------------------------------
     hdr = False
     if color_depth >= 10:
-        hdr = _handle_cancel(
-            questionary.confirm("Enable HDR10 support?").ask()
-        ) or False
+        hdr = Confirm.ask("Enable HDR10 support?", default=False, console=_console)
 
     # ---- Audio (HDMI only) ---------------------------------------------
     audio: dict | None = None
     if iface == "HDMI":
-        audio_choice = _handle_cancel(
-            questionary.select(
-                "Audio support",
-                choices=[
-                    Choice("none", "None"),
-                    Choice("stereo", "2-channel stereo (LPCM)"),
-                    Choice("surround51", "5.1 surround (LPCM)"),
-                    Choice("surround71", "7.1 surround (LPCM)"),
-                ],
-            ).ask()
+        audio_choice = _prompt_select(
+            "Audio support",
+            [
+                ("none", "None"),
+                ("stereo", "2-channel stereo (LPCM)"),
+                ("surround51", "5.1 surround (LPCM)"),
+                ("surround71", "7.1 surround (LPCM)"),
+            ],
+            default="none",
         )
         if audio_choice != "none":
             audio = AUDIO_CONFIGS.get(audio_choice)
 
     # ---- DPI -----------------------------------------------------------
-    dpi_str = _handle_cancel(
-        questionary.text(
-            "DPI (dots per inch)",
-            placeholder="96",
-            default="96",
-            validate=lambda v: (
-                None
-                if not v
-                else (
-                    None
-                    if 1 <= int(v) <= 600
-                    else "DPI must be between 1 and 600"
-                )
-            ),
-        ).ask()
+    dpi = IntPrompt.ask(
+        "DPI (dots per inch)",
+        default=96,
+        console=_console,
     )
-    dpi = int(dpi_str)
+    if dpi < 1 or dpi > 600:
+        _log_error("DPI must be between 1 and 600")
+        dpi = 96
 
     # ---- Mode selection loop -------------------------------------------
     session = ModeSelectionSession()
@@ -369,15 +443,20 @@ def run_wizard() -> int:
         res_options = session.resolution_options()
 
         choices_for_res = [
-            Choice(opt["value"], f"{opt['label']}  {opt['hint']}".rstrip())
+            (opt["value"], f"{opt['label']}  {opt['hint']}".rstrip())
             for opt in res_options
         ]
 
+        # Default: "done" if modes exist, else first option
+        default_val = "done" if session.selected_modes else choices_for_res[0][0]
+
         res_choice = _handle_cancel(
-            questionary.select(
-                f"Select resolution ({len(session.selected_modes)} added, {session.current_vic_count}/{MAX_SVD_VICS} VICs)",
-                choices=choices_for_res,
-            ).ask()
+            _prompt_select(
+                f"Select resolution ({len(session.selected_modes)} added, "
+                f"{session.current_vic_count}/{MAX_SVD_VICS} VICs)",
+                choices_for_res,
+                default=default_val,
+            )
         )
 
         if res_choice == "done":
@@ -385,25 +464,22 @@ def run_wizard() -> int:
 
         # Custom or preset resolution
         if res_choice == "custom":
-            width_str = _handle_cancel(
-                questionary.text(
-                    "Horizontal resolution (pixels)",
-                    validate=lambda v: (
-                        None if 64 <= int(v) <= 15360 else "Width must be 64-15360"
-                    ),
-                ).ask()
+            width = IntPrompt.ask(
+                "Horizontal resolution (pixels)",
+                default=1920,
+                console=_console,
             )
-            width = int(width_str)
-
-            height_str = _handle_cancel(
-                questionary.text(
-                    "Vertical resolution (pixels)",
-                    validate=lambda v: (
-                        None if 64 <= int(v) <= 8640 else "Height must be 64-8640"
-                    ),
-                ).ask()
+            if width < 64 or width > 15360:
+                _log_error("Width must be 64-15360")
+                continue
+            height = IntPrompt.ask(
+                "Vertical resolution (pixels)",
+                default=1080,
+                console=_console,
             )
-            height = int(height_str)
+            if height < 64 or height > 8640:
+                _log_error("Height must be 64-8640")
+                continue
         else:
             w, h = res_choice.split("x")
             w, h = int(w), int(h)
@@ -416,16 +492,16 @@ def run_wizard() -> int:
         rate_options, default_rates = session.rate_options(width, height)
 
         rate_choices = [
-            Choice(opt["value"], f"{opt['label']}  {opt.get('hint', '')}".rstrip())
+            (opt["value"], f"{opt['label']}  {opt.get('hint', '')}".rstrip())
             for opt in rate_options
         ]
 
         rate_selected = _handle_cancel(
-            questionary.checkbox(
+            _prompt_multi_select(
                 f"Select refresh rates for {width}x{height}",
-                choices=rate_choices,
-                default=default_rates,
-            ).ask()
+                rate_choices,
+                defaults=default_rates,
+            )
         )
 
         if not rate_selected:
@@ -437,14 +513,17 @@ def run_wizard() -> int:
         for rc in rate_selected:
             if rc == "custom":
                 custom_rate_str = _handle_cancel(
-                    questionary.text(
+                    Prompt.ask(
                         "Custom refresh rate (Hz)",
-                        validate=lambda v: (
-                            None if 1 <= float(v) <= 500 else "Rate must be 1-500 Hz"
-                        ),
-                    ).ask()
+                        default="60",
+                        console=_console,
+                    )
                 )
-                rates.append(float(custom_rate_str))
+                try:
+                    rates.append(float(custom_rate_str))
+                except ValueError:
+                    _log_error("Rate must be 1-500 Hz")
+                    continue
             else:
                 rates.append(rc)
 
@@ -537,16 +616,16 @@ def run_wizard() -> int:
             default_preferred = valid_options[0]["value"] if valid_options else 0
 
             timing_choices = [
-                Choice(o["value"], f"{o['label']}  {o['hint']}".rstrip())
+                (o["value"], f"{o['label']}  {o['hint']}".rstrip())
                 for o in timing_options
             ]
 
             preferred_idx = _handle_cancel(
-                questionary.select(
+                _prompt_select(
                     "Select preferred (native) mode",
-                    choices=timing_choices,
+                    timing_choices,
                     default=default_preferred,
-                ).ask()
+                )
             )
 
             # Validate preferred
@@ -642,16 +721,16 @@ def run_wizard() -> int:
     # ---- Output filename -----------------------------------------------
     default_filename = f"{preferred['hActive']}x{preferred['vActive']}.bin"
     output_file = _handle_cancel(
-        questionary.text(
+        Prompt.ask(
             "Output filename",
-            placeholder=default_filename,
             default=default_filename,
-        ).ask()
+            console=_console,
+        )
     )
 
     # ---- Confirm -------------------------------------------------------
     confirmed = _handle_cancel(
-        questionary.confirm(f"Generate EDID and write to {output_file}?").ask()
+        Confirm.ask(f"Generate EDID and write to {output_file}?", console=_console)
     )
     if not confirmed:
         _console.print("[red]Cancelled.[/red]")

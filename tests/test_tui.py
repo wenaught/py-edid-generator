@@ -16,43 +16,39 @@ if str(_PROJECT_ROOT) not in sys.path:
     sys.path.insert(0, str(_PROJECT_ROOT))
 
 
-def _mock_text(value: str, validate=None) -> mock.MagicMock:
-    """Return a mock questionary.text() that returns *value* when .ask() is called."""
+def _mock_prompt_ask(value: str) -> mock.MagicMock:
+    """Return a mock rich.prompt.Prompt.ask() that returns *value*."""
     m = mock.MagicMock()
-    m.ask.return_value = value
+    m.return_value = value
     return m
 
 
-def _mock_select(value, choices=None) -> mock.MagicMock:
-    """Return a mock questionary.select()."""
+def _mock_int_prompt_ask(value: int) -> mock.MagicMock:
+    """Return a mock rich.prompt.IntPrompt.ask() that returns *value*."""
     m = mock.MagicMock()
-    m.ask.return_value = value
-    return m
-
-
-def _mock_checkbox(values: list, choices=None) -> mock.MagicMock:
-    """Return a mock questionary.checkbox()."""
-    m = mock.MagicMock()
-    m.ask.return_value = values
+    m.return_value = value
     return m
 
 
 def _mock_confirm(value: bool) -> mock.MagicMock:
-    """Return a mock questionary.confirm()."""
+    """Return a mock rich.prompt.Confirm.ask() that returns *value*."""
     m = mock.MagicMock()
-    m.ask.return_value = value
+    m.return_value = value
     return m
 
 
-def _patch_all(**kwargs) -> mock._patch:
-    """Return a single mock.patch.multiple covering all questionary functions."""
-    return mock.patch.multiple(
-        "questionary",
-        text=kwargs.get("text"),
-        select=kwargs.get("select"),
-        checkbox=kwargs.get("checkbox"),
-        confirm=kwargs.get("confirm"),
-    )
+def _mock_select(value) -> mock.MagicMock:
+    """Return a mock edid_generator.tui._prompt_select() that returns *value*."""
+    m = mock.MagicMock()
+    m.return_value = value
+    return m
+
+
+def _mock_multi_select(values: list) -> mock.MagicMock:
+    """Return a mock edid_generator.tui._prompt_multi_select() that returns *values*."""
+    m = mock.MagicMock()
+    m.return_value = values
+    return m
 
 
 # ---------------------------------------------------------------------------
@@ -83,50 +79,58 @@ def test_run_wizard_full_path(monkeypatch, tmp_path) -> None:
     monkeypatch.chdir(tmp_path)
 
     # Build patches dict in order of wizard questions
-    text_calls: list[dict] = [
-        _mock_text("Custom"),              # display name
-        _mock_text("LNX"),                 # mfg id
-        _mock_text("96"),                  # DPI
-        _mock_text("1920x1080.bin"),      # output filename
+    prompt_calls: list[str] = [
+        "Custom",              # display name
+        "LNX",                 # mfg id
+        "1920x1080.bin",      # output filename
     ]
 
-    select_calls: list[dict] = [
-        _mock_select("HDMI"),              # interface
-        _mock_select(8),                   # color depth
-        _mock_select("none"),              # audio support (HDMI only)
-        _mock_select("1920x1080"),         # resolution choice
-        _mock_select("done"),              # break mode selection loop
-        _mock_select(0),                   # preferred mode (single timing)
+    int_prompt_calls: list[int] = [
+        96,                   # DPI
+        2560,                 # width
+        1440,                 # height
     ]
 
-    checkbox_calls: list[dict] = [
-        _mock_checkbox([60]),             # refresh rates
+    select_calls = [
+        "HDMI",               # interface
+        8,                    # color depth
+        "none",               # audio support (HDMI only)
+        "1920x1080",          # resolution choice
+        "done",               # break mode selection loop
+        0,                    # preferred mode (single timing)
     ]
 
-    confirm_calls: list[dict] = [
-        _mock_confirm(True),              # confirm generation
+    multi_select_calls = [
+        [60],                 # refresh rates
     ]
 
-    with mock.patch("questionary.text") as mock_text, \
-            mock.patch("questionary.select") as mock_select, \
-            mock.patch("questionary.checkbox") as mock_checkbox, \
-            mock.patch("questionary.confirm") as mock_confirm, \
+    confirm_calls = [
+        True,                 # HDR (not shown for 8 bpc, so skipped)
+        True,                 # confirm generation
+    ]
+
+    with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
+            mock.patch("rich.prompt.IntPrompt.ask") as mock_int_prompt, \
+            mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
+            mock.patch("edid_generator.tui._prompt_select") as mock_select, \
+            mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
             mock.patch("shutil.which", return_value=None), \
             mock.patch("edid_generator.tui._console") as mock_console, \
             mock.patch.object(
                 encoding, "build_edid_binary", wraps=encoding.build_edid_binary
             ) as mock_build:
 
-        mock_text.side_effect = text_calls
-        mock_select.side_effect = select_calls
-        mock_checkbox.side_effect = checkbox_calls
+        mock_prompt.side_effect = prompt_calls
+        mock_int_prompt.side_effect = int_prompt_calls
         mock_confirm.side_effect = confirm_calls
+        mock_select.side_effect = select_calls
+        mock_multi_select.side_effect = multi_select_calls
 
         result = run_wizard()
 
         assert result == 0
-        mock_text.assert_called()
         mock_select.assert_called()
+        mock_prompt.assert_called()
 
         # Verify the build step actually ran: build_edid_binary must have been
         # called once with the expected state and timing list (preferred first).
@@ -173,16 +177,12 @@ def test_run_wizard_cancel_path() -> None:
     """User cancels at display name prompt → main() returns 0, 'Operation cancelled.' printed."""
     from edid_generator.tui import main
 
-    with mock.patch("questionary.text") as mock_text, \
-            mock.patch("questionary.select") as mock_select, \
-            mock.patch("questionary.checkbox") as mock_checkbox, \
-            mock.patch("questionary.confirm") as mock_confirm, \
+    with mock.patch("rich.prompt.Prompt.ask", return_value=None), \
+            mock.patch("rich.prompt.IntPrompt.ask", return_value=96), \
+            mock.patch("rich.prompt.Confirm.ask", return_value=False), \
+            mock.patch("edid_generator.tui._prompt_select", return_value=None), \
+            mock.patch("edid_generator.tui._prompt_multi_select", return_value=[]), \
             mock.patch("edid_generator.tui._console") as mock_console:
-
-        mock_text.return_value.ask.return_value = None  # cancel
-        mock_select.return_value.ask.return_value = None
-        mock_checkbox.return_value.ask.return_value = None
-        mock_confirm.return_value.ask.return_value = None
 
         result = main()
 
@@ -199,34 +199,34 @@ def test_run_wizard_cancel_at_confirm() -> None:
     """User cancels at confirmation prompt → main() returns 0."""
     from edid_generator.tui import main
 
-    text_calls = [
-        _mock_text("Custom"),
-        _mock_text("LNX"),
-        _mock_text("96"),
-        _mock_text("output.bin"),
+    prompt_calls = [
+        "Custom",           # display name
+        "LNX",              # mfg id
+        "output.bin",       # output filename
     ]
     select_calls = [
-        _mock_select("HDMI"),
-        _mock_select(8),
-        _mock_select("none"),             # audio support
-        _mock_select("1920x1080"),
-        _mock_select("done"),
-        _mock_select(0),
+        "HDMI",             # interface
+        8,                  # color depth
+        "none",             # audio support
+        "1920x1080",        # resolution choice
+        "done",             # break loop
+        0,                  # preferred mode
     ]
-    checkbox_calls = [_mock_checkbox([60])]
-    confirm_calls = [_mock_confirm(None)]  # cancel
+    multi_select_calls = [[60]]
+    confirm_calls = [False]  # cancel at confirm
 
-    with mock.patch("questionary.text") as mock_text, \
-            mock.patch("questionary.select") as mock_select, \
-            mock.patch("questionary.checkbox") as mock_checkbox, \
-            mock.patch("questionary.confirm") as mock_confirm, \
+    with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
+            mock.patch("rich.prompt.IntPrompt.ask", return_value=96), \
+            mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
+            mock.patch("edid_generator.tui._prompt_select") as mock_select, \
+            mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
             mock.patch("shutil.which", return_value=None), \
             mock.patch("edid_generator.tui._console"):
 
-        mock_text.side_effect = text_calls
-        mock_select.side_effect = select_calls
-        mock_checkbox.side_effect = checkbox_calls
+        mock_prompt.side_effect = prompt_calls
         mock_confirm.side_effect = confirm_calls
+        mock_select.side_effect = select_calls
+        mock_multi_select.side_effect = multi_select_calls
 
         result = main()
         assert result == 0
@@ -239,37 +239,41 @@ def test_run_wizard_custom_resolution(monkeypatch, tmp_path) -> None:
     # Isolate CWD so the wizard's output file never lands in the repo tree.
     monkeypatch.chdir(tmp_path)
 
-    text_calls = [
-        _mock_text("Custom"),           # 0: display name
-        _mock_text("LNX"),              # 1: mfg id
-        _mock_text("96"),               # 2: DPI
-        _mock_text("2560"),             # 3: width
-        _mock_text("1440"),             # 4: height
-        _mock_text("144"),              # 5: custom rate
-        _mock_text("custom.bin"),       # 6: output filename
+    prompt_calls = [
+        "Custom",           # 0: display name
+        "LNX",              # 1: mfg id
+        "144",              # 2: custom rate
+        "custom.bin",       # 3: output filename
+    ]
+    int_prompt_calls = [
+        96,                 # DPI
+        2560,               # width
+        1440,               # height
     ]
     select_calls = [
-        _mock_select("HDMI"),           # 0: interface
-        _mock_select(8),                # 1: color depth
-        _mock_select("none"),           # 2: audio support
-        _mock_select("custom"),         # 3: custom resolution
-        _mock_select("done"),           # 4: break loop
-        _mock_select(0),                # 5: preferred mode
+        "HDMI",             # 0: interface
+        8,                  # 1: color depth
+        "none",             # 2: audio support
+        "custom",           # 3: custom resolution
+        "done",             # 4: break loop
+        0,                  # 5: preferred mode
     ]
-    checkbox_calls = [_mock_checkbox(["custom"])]
-    confirm_calls = [_mock_confirm(True)]
+    multi_select_calls = [["custom"]]
+    confirm_calls = [True]
 
-    with mock.patch("questionary.text") as mock_text, \
-            mock.patch("questionary.select") as mock_select, \
-            mock.patch("questionary.checkbox") as mock_checkbox, \
-            mock.patch("questionary.confirm") as mock_confirm, \
+    with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
+            mock.patch("rich.prompt.IntPrompt.ask") as mock_int_prompt, \
+            mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
+            mock.patch("edid_generator.tui._prompt_select") as mock_select, \
+            mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
             mock.patch("shutil.which", return_value=None), \
             mock.patch("edid_generator.tui._console"):
 
-        mock_text.side_effect = text_calls
-        mock_select.side_effect = select_calls
-        mock_checkbox.side_effect = checkbox_calls
+        mock_prompt.side_effect = prompt_calls
+        mock_int_prompt.side_effect = int_prompt_calls
         mock_confirm.side_effect = confirm_calls
+        mock_select.side_effect = select_calls
+        mock_multi_select.side_effect = multi_select_calls
 
         result = run_wizard()
         assert result == 0
@@ -287,34 +291,32 @@ def test_run_wizard_no_hdr_prompt(monkeypatch, tmp_path) -> None:
     # Isolate CWD so the wizard's output file never lands in the repo tree.
     monkeypatch.chdir(tmp_path)
 
-    with mock.patch("questionary.text") as mock_text, \
-            mock.patch("questionary.select") as mock_select, \
-            mock.patch("questionary.checkbox") as mock_checkbox, \
-            mock.patch("questionary.confirm") as mock_confirm, \
+    with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
+            mock.patch("rich.prompt.IntPrompt.ask", return_value=96), \
+            mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
+            mock.patch("edid_generator.tui._prompt_select") as mock_select, \
+            mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
             mock.patch("shutil.which", return_value=None), \
             mock.patch("edid_generator.tui._console"):
 
-        text_calls = [
-            _mock_text("Custom"),
-            _mock_text("LNX"),
-            _mock_text("96"),
-            _mock_text("output.bin"),
+        prompt_calls = [
+            "Custom",
+            "LNX",
+            "output.bin",
         ]
         select_calls = [
-            _mock_select("HDMI"),
-            _mock_select(8),              # 8 bpc → no HDR
-            _mock_select("none"),          # audio support
-            _mock_select("1920x1080"),
-            _mock_select("done"),
-            _mock_select(0),
+            "HDMI",
+            8,              # 8 bpc → no HDR
+            "none",          # audio support
+            "1920x1080",
+            "done",
+            0,
         ]
-        checkbox_calls = [_mock_checkbox([60])]
-        confirm_calls = [_mock_confirm(True)]
 
-        mock_text.side_effect = text_calls
+        mock_prompt.side_effect = prompt_calls
+        mock_confirm.side_effect = [True]
         mock_select.side_effect = select_calls
-        mock_checkbox.side_effect = checkbox_calls
-        mock_confirm.side_effect = confirm_calls
+        mock_multi_select.side_effect = [[60]]
 
         run_wizard()
         # confirm should be called only once (for generation, not HDR)
@@ -333,34 +335,32 @@ def test_run_wizard_audio_prompt(monkeypatch, tmp_path) -> None:
     # Isolate CWD so the wizard's output file never lands in the repo tree.
     monkeypatch.chdir(tmp_path)
 
-    with mock.patch("questionary.text") as mock_text, \
-            mock.patch("questionary.select") as mock_select, \
-            mock.patch("questionary.checkbox") as mock_checkbox, \
-            mock.patch("questionary.confirm") as mock_confirm, \
+    with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
+            mock.patch("rich.prompt.IntPrompt.ask", return_value=96), \
+            mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
+            mock.patch("edid_generator.tui._prompt_select") as mock_select, \
+            mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
             mock.patch("shutil.which", return_value=None), \
             mock.patch("edid_generator.tui._console"):
 
-        text_calls = [
-            _mock_text("Custom"),
-            _mock_text("LNX"),
-            _mock_text("96"),
-            _mock_text("output.bin"),
+        prompt_calls = [
+            "Custom",
+            "LNX",
+            "output.bin",
         ]
         select_calls = [
-            _mock_select("HDMI"),
-            _mock_select(8),
-            _mock_select("stereo"),       # audio support
-            _mock_select("1920x1080"),
-            _mock_select("done"),
-            _mock_select(0),
+            "HDMI",
+            8,
+            "stereo",       # audio support
+            "1920x1080",
+            "done",
+            0,
         ]
-        checkbox_calls = [_mock_checkbox([60])]
-        confirm_calls = [_mock_confirm(True)]
 
-        mock_text.side_effect = text_calls
+        mock_prompt.side_effect = prompt_calls
+        mock_confirm.side_effect = [True]
         mock_select.side_effect = select_calls
-        mock_checkbox.side_effect = checkbox_calls
-        mock_confirm.side_effect = confirm_calls
+        mock_multi_select.side_effect = [[60]]
 
         run_wizard()
         # select called 5 times: interface, color, audio, resolution, done
@@ -376,8 +376,6 @@ def test_display_name_validation_too_long() -> None:
     """Display name > 13 chars triggers validation error."""
     from edid_generator import tui
 
-    # We can't easily test the lambda in isolation without the questionary call,
-    # but we can verify the validate logic by reading the source
     source = Path(tui.__file__).read_text()
     assert "Name must be 13 characters or less" in source
 
@@ -535,12 +533,7 @@ def test_show_dp_bandwidth_warning_no_dp_bandwidth_module() -> None:
 
 
 def test_show_dp_bandwidth_warning_with_real_module() -> None:
-    """show_dp_bandwidth_warning with the real dp_bandwidth module and real mode data.
-
-    This test exercises the actual analyze_dp_modes call (not mocked out of
-    sys.modules) and verifies that the function renders expected output without
-    crashing. This test would have caught the tuple-unpacking bug (C1).
-    """
+    """show_dp_bandwidth_warning with the real dp_bandwidth module and real mode data."""
     from edid_generator.tui import show_dp_bandwidth_warning
 
     selected_modes = [
@@ -597,37 +590,41 @@ def test_run_wizard_multi_timing_loop(monkeypatch, tmp_path) -> None:
     # Isolate CWD so the wizard's output file never lands in the repo tree.
     monkeypatch.chdir(tmp_path)
 
-    text_calls = [
-        _mock_text("Custom"),
-        _mock_text("LNX"),
-        _mock_text("96"),
-        _mock_text("output.bin"),
+    prompt_calls = [
+        "Custom",
+        "LNX",
+        "output.bin",
+    ]
+    int_prompt_calls = [
+        96,
     ]
     # First select returns resolution, second returns done
     # Third select (preferred): first call returns invalid (e.g., 0 → fails),
     # second call returns valid (e.g., 1)
     select_calls = [
-        _mock_select("HDMI"),
-        _mock_select(8),
-        _mock_select("none"),           # audio support
-        _mock_select("1920x1080"),
-        _mock_select("done"),
-        _mock_select(0),                # preferred mode
+        "HDMI",
+        8,
+        "none",           # audio support
+        "1920x1080",
+        "done",
+        0,                # preferred mode
     ]
-    checkbox_calls = [_mock_checkbox([60])]
-    confirm_calls = [_mock_confirm(True)]
+    multi_select_calls = [[60]]
+    confirm_calls = [True]
 
-    with mock.patch("questionary.text") as mock_text, \
-            mock.patch("questionary.select") as mock_select, \
-            mock.patch("questionary.checkbox") as mock_checkbox, \
-            mock.patch("questionary.confirm") as mock_confirm, \
+    with mock.patch("rich.prompt.Prompt.ask") as mock_prompt, \
+            mock.patch("rich.prompt.IntPrompt.ask") as mock_int_prompt, \
+            mock.patch("rich.prompt.Confirm.ask") as mock_confirm, \
+            mock.patch("edid_generator.tui._prompt_select") as mock_select, \
+            mock.patch("edid_generator.tui._prompt_multi_select") as mock_multi_select, \
             mock.patch("shutil.which", return_value=None), \
             mock.patch("edid_generator.tui._console"):
 
-        mock_text.side_effect = text_calls
-        mock_select.side_effect = select_calls
-        mock_checkbox.side_effect = checkbox_calls
+        mock_prompt.side_effect = prompt_calls
+        mock_int_prompt.side_effect = int_prompt_calls
         mock_confirm.side_effect = confirm_calls
+        mock_select.side_effect = select_calls
+        mock_multi_select.side_effect = multi_select_calls
 
         result = run_wizard()
         assert result == 0
