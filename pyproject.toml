@@ -30,7 +30,7 @@ keywords = ["edid", "display", "monitor", "ddc", "vesa", "cea-861", "hdmi", "dis
 
 [project.optional-dependencies]
 test = ["pytest"]
-tui = ["rich"]
+tui = ["questionary", "rich"]
 e2e = ["pytest"]
 
 [project.scripts]
