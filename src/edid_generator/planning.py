@@ -33,7 +33,7 @@ class ExtensionPlan:
     """Extension-block count plan for an EDID binary.
 
     ``cea_extension_count`` and ``display_id_block_count`` are data blocks.
-    ``needs_block_map`` is a separate block when HDMI + 2+ data blocks.
+    ``needs_block_map`` is a separate block when 2+ data blocks.
     ``total_extensions`` includes the block-map if applicable.
     ``needs_cea_extension`` mirrors the needs-CEA-extension guard.
 
@@ -332,7 +332,7 @@ def plan_extensions(state: dict, all_timings: list[dict]) -> ExtensionPlan:
 
     # Step 10: Block map and total
     data_extensions = cea_extension_count + display_id_block_count
-    needs_block_map = is_hdmi and data_extensions >= 2
+    needs_block_map = data_extensions >= 2
     total_extensions = data_extensions + (1 if needs_block_map else 0)
 
     # Step 11: Return plan

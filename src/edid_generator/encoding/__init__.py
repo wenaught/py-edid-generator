@@ -131,7 +131,7 @@ def build_edid_binary(state: dict, all_timings: list[dict]) -> bytes:
         )
 
     data_extensions = cea_count + display_count
-    needs_block_map = is_hdmi and data_extensions >= 2
+    needs_block_map = data_extensions >= 2
     total_ext = data_extensions + (1 if needs_block_map else 0)
 
     # 9. Compute display size once (reused for DTDs and block map)
