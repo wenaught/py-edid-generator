@@ -276,7 +276,7 @@ def _prompt_select(prompt: str, choices: list[tuple[Any, str]], default: Any = N
             for value, label in choices
         ]
         result = questionary.select(
-            prompt, choices=q_choices, default=str(default) if default is not None else None
+            prompt, choices=q_choices, default=default
         ).ask()
         return _handle_cancel(result)
 
